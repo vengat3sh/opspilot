@@ -97,7 +97,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
   onSignOut,
   onOpenTab,
 }) => {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => (typeof window === "undefined" ? true : window.innerWidth > 768));
   const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [convsExpanded, setConvsExpanded] = useState(true);
   const [conversationFilter, setConversationFilter] = useState("");
@@ -115,6 +115,10 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 160)}px`;
     }
   }, [input]);
+
+  const closeSidebarOnMobile = () => {
+    if (typeof window !== "undefined" && window.innerWidth <= 768) setSidebarOpen(false);
+  };
 
   const activeConv = conversations.find(c => c.id === activeConversationId);
   const activeProj = projects.find(p => p.id === selectedProjectId);
@@ -233,10 +237,12 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
           ))}
         </nav>
 
+        {sidebarOpen && <div className="ag-sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
+
         {/* Left IDE Sidebar */}
         <aside className={`ag-sidebar ${sidebarOpen ? "open" : "collapsed"}`}>
           <div className="ag-sidebar-top">
-            <button type="button" className="ag-new-chat-btn" onClick={onNewConversation}>
+            <button type="button" className="ag-new-chat-btn" onClick={() => { onNewConversation(); closeSidebarOnMobile(); }}>
               <Plus className="w-4 h-4" />
               <span>New Conversation</span>
             </button>
@@ -253,11 +259,11 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
             </div>
 
             <div className="ag-sidebar-nav">
-              <button type="button" className="ag-nav-pill" onClick={() => onOpenTab("workspace")}>
+              <button type="button" className="ag-nav-pill" onClick={() => { onOpenTab("workspace"); closeSidebarOnMobile(); }}>
                 <Cpu className="w-3.5 h-3.5 text-indigo-400" />
                 <span>Automations &amp; Swarm</span>
               </button>
-              <button type="button" className="ag-nav-pill" onClick={() => onOpenTab("knowledge")}>
+              <button type="button" className="ag-nav-pill" onClick={() => { onOpenTab("knowledge"); closeSidebarOnMobile(); }}>
                 <Layers className="w-3.5 h-3.5 text-purple-400" />
                 <span>Customizations &amp; RAG</span>
               </button>
@@ -293,7 +299,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                 <div className="ag-item-list">
                   <div
                     className={`ag-project-item ${selectedProjectId === null ? "active" : ""}`}
-                    onClick={() => onSelectProject(null)}
+                    onClick={() => { onSelectProject(null); closeSidebarOnMobile(); }}
                   >
                     <FolderGit2 className="w-3.5 h-3.5 text-blue-400" />
                     <span className="truncate">Default workspace</span>
@@ -302,7 +308,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                     <div
                       key={p.id}
                       className={`ag-project-item ${selectedProjectId === p.id ? "active" : ""}`}
-                      onClick={() => onSelectProject(p.id)}
+                      onClick={() => { onSelectProject(p.id); closeSidebarOnMobile(); }}
                     >
                       <FolderGit2 className="w-3.5 h-3.5 text-slate-400" />
                       <span className="truncate">{p.name}</span>
@@ -347,7 +353,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                       <div
                         key={c.id}
                         className={`ag-conv-item ${activeConversationId === c.id ? "active" : ""}`}
-                        onClick={() => onOpenConversation(c)}
+                        onClick={() => { onOpenConversation(c); closeSidebarOnMobile(); }}
                       >
                         <span className="truncate flex-1">{c.title || "Untitled Conversation"}</span>
                       </div>
@@ -545,7 +551,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                 ref={textareaRef}
                 className="ag-textarea"
                 rows={1}
-                placeholder="Ask anything, @ to mention, / for actions"
+                placeholder="Ask OpsPilot to build, debug, or operate…"
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}

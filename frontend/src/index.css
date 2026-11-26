@@ -618,6 +618,10 @@ th { color: var(--text-muted); font-weight: 700; font-size: 12px; text-transform
   background: #3b82f6;
 }
 
+.ag-sidebar-backdrop {
+  display: none;
+}
+
 /* Left Sidebar */
 .ag-sidebar {
   width: 250px;
@@ -1209,6 +1213,13 @@ th { color: var(--text-muted); font-weight: 700; font-size: 12px; text-transform
 @media (max-width: 768px) {
   .ag-rail {
     width: 44px;
+  }
+  .ag-sidebar-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 39;
   }
   .ag-sidebar {
     position: absolute;
