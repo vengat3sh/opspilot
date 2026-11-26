@@ -1,6 +1,7 @@
 import logging
 import traceback
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -19,7 +20,38 @@ logging.basicConfig(
 )
 logger = logging.getLogger("opspilot")
 
-app = FastAPI(title="OpsPilot API", version="0.1.0")
+
+def _run_auto_migrations() -> None:
+    """Ensure database schema is up-to-date with Alembic migrations on startup."""
+    try:
+        from alembic import command
+        from alembic.config import Config
+
+        # Look for alembic.ini in current working dir or parent paths
+        candidates = [
+            Path("alembic.ini"),
+            Path(__file__).resolve().parent.parent / "alembic.ini",
+            Path("/srv/alembic.ini"),
+        ]
+        ini_path = next((p for p in candidates if p.is_file()), None)
+        if ini_path:
+            logger.info("Executing auto-migration check using %s...", ini_path)
+            alembic_cfg = Config(str(ini_path))
+            command.upgrade(alembic_cfg, "head")
+            logger.info("Database auto-migration completed successfully to head.")
+        else:
+            logger.warning("alembic.ini not found in candidates, skipping auto-migration.")
+    except Exception:
+        logger.exception("auto_migration_failed")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    _run_auto_migrations()
+    yield
+
+
+app = FastAPI(title="OpsPilot API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
