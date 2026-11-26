@@ -399,6 +399,182 @@ th { color: var(--text-muted); font-weight: 700; font-size: 12px; text-transform
   }
 }
 
+/* Quickstart Guide & Newbie Onboarding Modern UI */
+.quickstart-trigger-btn {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--indigo), var(--violet));
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.5), 0 4px 10px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  z-index: 60;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.quickstart-trigger-btn:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 14px 30px -4px rgba(99, 102, 241, 0.6);
+}
+.quickstart-badge {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.quickstart-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(6px);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.quickstart-sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  width: 100%;
+  max-width: 680px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  animation: sheetPop 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes sheetPop {
+  from { opacity: 0; transform: scale(0.96) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.quickstart-header {
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), transparent);
+}
+.quickstart-icon-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(99, 102, 241, 0.12);
+  display: grid;
+  place-items: center;
+}
+.quickstart-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text);
+}
+.quickstart-subtitle {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 2px 0 0;
+}
+.quickstart-progress-bar {
+  padding: 14px 24px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.quickstart-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.quickstart-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--indigo), var(--success));
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+.quickstart-steps-list {
+  padding: 16px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.quickstart-card {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: all 0.2s ease;
+}
+.quickstart-card.is-completed {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.04);
+}
+.quickstart-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.quickstart-check-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+}
+.quickstart-card-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+}
+.quickstart-card-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text);
+}
+.quickstart-card-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.quickstart-jump-btn {
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 4px 10px;
+}
+.quickstart-footer {
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+@media (max-width: 600px) {
+  .quickstart-trigger-btn { bottom: 16px; right: 16px; font-size: 12px; padding: 8px 12px; }
+  .quickstart-sheet { border-radius: 16px; max-height: 92vh; }
+  .quickstart-header, .quickstart-progress-bar, .quickstart-steps-list, .quickstart-footer { padding: 12px 16px; }
+  .quickstart-card-header { flex-wrap: wrap; }
+  .quickstart-jump-btn { width: 100%; margin-top: 6px; }
+  .quickstart-footer { flex-direction: column; align-items: stretch; text-align: center; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

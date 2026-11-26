@@ -40,6 +40,7 @@ import TicketsView from "./components/TicketsView";
 import CodeStudio from "./components/CodeStudio";
 import TerminalWorkbench from "./components/TerminalWorkbench";
 import AgentWorkbench from "./components/AgentWorkbench";
+import QuickstartGuide from "./components/QuickstartGuide";
 
 type NavTab =
   | "overview" | "workspace" | "projects" | "connect" | "engineer" | "code" | "terminal" | "git" | "prs"
@@ -769,6 +770,12 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
           />
         )}
       </main>
+
+      {/* Floating Interactive Newbie Quickstart & Onboarding Guide */}
+      <QuickstartGuide
+        onNavigate={(tab) => setActiveTab(tab as NavTab)}
+        userName={user.full_name ? user.full_name.split(" ")[0] : "Developer"}
+      />
     </div>
   );
 }
