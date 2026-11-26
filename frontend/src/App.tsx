@@ -39,9 +39,10 @@ import DocumentsView from "./components/DocumentsView";
 import TicketsView from "./components/TicketsView";
 import CodeStudio from "./components/CodeStudio";
 import TerminalWorkbench from "./components/TerminalWorkbench";
+import AgentWorkbench from "./components/AgentWorkbench";
 
 type NavTab =
-  | "overview" | "projects" | "connect" | "engineer" | "code" | "terminal" | "git" | "prs"
+  | "overview" | "workspace" | "projects" | "connect" | "engineer" | "code" | "terminal" | "git" | "prs"
   | "cloud" | "infra" | "build" | "history" | "monitoring" | "incidents"
   | "approvals" | "knowledge" | "analytics" | "settings" | "agents" | "tickets";
 
@@ -66,6 +67,7 @@ function getInitialTheme(): "light" | "dark" {
 
 const NAV: Array<{ id: NavTab; label: string; icon: string; section: string }> = [
   { id: "overview", label: "Overview", icon: "🏠", section: "Main" },
+  { id: "workspace", label: "Agent Workspace", icon: "🌌", section: "Engineering" },
   { id: "projects", label: "Projects", icon: "📦", section: "Main" },
   { id: "connect", label: "Connect", icon: "🔗", section: "Main" },
   { id: "engineer", label: "AI Engineer", icon: "🧠", section: "Engineering" },
@@ -87,7 +89,7 @@ const NAV: Array<{ id: NavTab; label: string; icon: string; section: string }> =
   { id: "settings", label: "Settings", icon: "⚙️", section: "System" },
 ];
 
-const TOP_NAV_IDS: NavTab[] = ["overview", "engineer", "code", "terminal", "projects", "monitoring", "approvals"];
+const TOP_NAV_IDS: NavTab[] = ["overview", "workspace", "engineer", "code", "terminal", "projects", "monitoring", "approvals"];
 
 function AuthGate({ onAuthenticated }: { onAuthenticated: (user: AuthUser) => void }) {
   const [view, setView] = useState<"choice" | "user-login" | "user-signup" | "admin-login">("choice");
@@ -707,6 +709,17 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
             onAskAI={(snippet, task) => {
               setActiveTab("engineer");
               void sendMessage(`\`\`\`\n${snippet}\n\`\`\`\n\nTask: ${task}`);
+            }}
+          />
+        )}
+        {activeTab === "workspace" && (
+          <AgentWorkbench
+            userName={user.full_name || "User"}
+            provider={provider}
+            llmStatus={status.data}
+            onSendToAgent={(prompt) => {
+              setActiveTab("engineer");
+              void sendMessage(prompt);
             }}
           />
         )}
