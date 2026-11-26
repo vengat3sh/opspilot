@@ -1,21 +1,47 @@
+import React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getAgents } from "../api";
+import { getAgents, type AgentItem } from "../api";
 
-export default function AgentsView({ onSelectAgent }: { onSelectAgent?: (agentId: string) => void }) {
-  const { data: agents = [], isLoading, isError } = useQuery({ queryKey: ["agents"], queryFn: getAgents });
-  const agentIcons: Record<string, string> = { "agent-knowledge": "🧠", "agent-research": "🔬", "agent-operations": "⚡", "agent-analytics": "📈" };
+export interface AgentsViewProps {
+  onSelectAgent?: (agentId: string) => void;
+  userName?: string;
+  provider?: "ollama" | "cloud";
+}
+
+export const AgentsView: React.FC<AgentsViewProps> = ({
+  onSelectAgent,
+  userName,
+  provider = "cloud",
+}) => {
+  const { data: agents = [], isLoading, isError } = useQuery<AgentItem[]>({
+    queryKey: ["agents"],
+    queryFn: getAgents,
+  });
+  const agentIcons: Record<string, string> = {
+    "agent-knowledge": "🧠",
+    "agent-research": "🔬",
+    "agent-operations": "⚡",
+    "agent-analytics": "📈",
+  };
 
   return (
     <div className="view-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">AI Agents</h1>
-          <p className="page-subtitle">Registered agent roles, permitted tools, and persisted execution counts for your account</p>
+          <h1 className="page-title">AI Agents Orchestration</h1>
+          <p className="page-subtitle">
+            Autonomous multi-agent roles, tool calling permissions, and telemetry
+            {userName ? ` for ${userName}` : ""} • Engine: {provider === "ollama" ? "Local Ollama" : "Cloud"}
+          </p>
         </div>
-        <span className="badge badge-success">● {agents.length || 4} agents available</span>
+        <span className="badge badge-success">● {agents.length || 4} agents active</span>
       </div>
 
-      {isLoading ? <div className="muted">Loading agents…</div> : isError ? <div className="empty-state">Unable to load agents.</div> : (
+      {isLoading ? (
+        <div className="muted">Loading agents…</div>
+      ) : isError ? (
+        <div className="empty-state">Unable to load agents.</div>
+      ) : (
         <div className="grid grid-2">
           {agents.map(ag => {
             const icon = agentIcons[ag.id] || "🤖";
@@ -53,4 +79,6 @@ export default function AgentsView({ onSelectAgent }: { onSelectAgent?: (agentId
       )}
     </div>
   );
-}
+};
+
+export default AgentsView;

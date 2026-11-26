@@ -1,8 +1,16 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { deleteDocument, getDocuments, uploadDocument } from "../api";
+import { deleteDocument, getDocuments, uploadDocument, type DocumentItem } from "../api";
 
-export default function DocumentsView() {
+export interface DocumentsViewProps {
+  userName?: string;
+  onOpenEngineerWithDoc?: (doc: DocumentItem) => void;
+}
+
+export const DocumentsView: React.FC<DocumentsViewProps> = ({
+  userName,
+  onOpenEngineerWithDoc,
+}) => {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [showUpload, setShowUpload] = useState(false);
@@ -10,7 +18,10 @@ export default function DocumentsView() {
   const [category, setCategory] = useState("General");
   const [content, setContent] = useState("");
 
-  const { data: docs = [], isLoading, isError } = useQuery({ queryKey: ["documents"], queryFn: getDocuments });
+  const { data: docs = [], isLoading, isError } = useQuery<DocumentItem[]>({
+    queryKey: ["documents"],
+    queryFn: getDocuments,
+  });
   const uploadMutation = useMutation({
     mutationFn: () => uploadDocument(filename, content, category),
     onSuccess: () => {
@@ -33,8 +44,11 @@ export default function DocumentsView() {
     <div className="view-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Document Intelligence</h1>
-          <p className="page-subtitle">Knowledge ingestion, semantic chunking, and RAG vector indexing</p>
+          <h1 className="page-title">Document Intelligence & RAG</h1>
+          <p className="page-subtitle">
+            Knowledge ingestion, semantic chunking, and vector indexing
+            {userName ? ` • Managed by ${userName}` : ""}
+          </p>
         </div>
         <button className="btn btn-primary" onClick={() => setShowUpload(v => !v)} type="button">{showUpload ? "Close" : "+ Ingest document"}</button>
       </div>
@@ -83,6 +97,16 @@ export default function DocumentsView() {
                 <span className="badge badge-neutral">⚡ {doc.chunks_count} chunks</span>
                 <span className="badge badge-neutral">📦 {(doc.size_bytes / 1024).toFixed(1)} KB</span>
                 <span className="badge badge-neutral">📅 {doc.uploaded_at}</span>
+                {onOpenEngineerWithDoc && (
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    type="button"
+                    onClick={() => onOpenEngineerWithDoc(doc)}
+                    style={{ padding: "2px 8px", fontSize: 12 }}
+                  >
+                    Ask AI about this doc →
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -90,4 +114,6 @@ export default function DocumentsView() {
       )}
     </div>
   );
-}
+};
+
+export default DocumentsView;

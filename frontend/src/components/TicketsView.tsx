@@ -1,8 +1,16 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createTicket, getTickets, type TicketItem } from "../api";
 
-export default function TicketsView({ onInvestigate }: { onInvestigate?: (ticket: TicketItem) => void }) {
+export interface TicketsViewProps {
+  onInvestigate?: (ticket: TicketItem) => void;
+  userName?: string;
+}
+
+export const TicketsView: React.FC<TicketsViewProps> = ({
+  onInvestigate,
+  userName,
+}) => {
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
@@ -10,7 +18,10 @@ export default function TicketsView({ onInvestigate }: { onInvestigate?: (ticket
   const [priority, setPriority] = useState<"low" | "medium" | "high" | "critical">("medium");
   const [category, setCategory] = useState("IT Support");
 
-  const { data: tickets = [], isLoading, isError } = useQuery({ queryKey: ["tickets"], queryFn: getTickets });
+  const { data: tickets = [], isLoading, isError } = useQuery<TicketItem[]>({
+    queryKey: ["tickets"],
+    queryFn: getTickets,
+  });
   const createMutation = useMutation({
     mutationFn: () => createTicket({ title, description, priority, category }),
     onSuccess: () => {
@@ -28,7 +39,10 @@ export default function TicketsView({ onInvestigate }: { onInvestigate?: (ticket
       <div className="page-header">
         <div>
           <h1 className="page-title">Tickets & Incidents</h1>
-          <p className="page-subtitle">Operational triage, investigation, and incident workflow tracking</p>
+          <p className="page-subtitle">
+            Operational triage, investigation, and incident workflow tracking
+            {userName ? ` • Assignee / Reporter: ${userName}` : ""}
+          </p>
         </div>
         <button className="btn btn-primary" onClick={() => setShowCreate(v => !v)} type="button">{showCreate ? "Close" : "+ Create ticket"}</button>
       </div>
@@ -87,4 +101,6 @@ export default function TicketsView({ onInvestigate }: { onInvestigate?: (ticket
       )}
     </div>
   );
-}
+};
+
+export default TicketsView;

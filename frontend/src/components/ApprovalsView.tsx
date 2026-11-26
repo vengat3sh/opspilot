@@ -1,9 +1,17 @@
+import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage, getApprovals, submitApprovalAction } from "../api";
+import { errorMessage, getApprovals, submitApprovalAction, type ApprovalItem } from "../api";
 
-export default function ApprovalsView() {
+export interface ApprovalsViewProps {
+  userName?: string;
+}
+
+export const ApprovalsView: React.FC<ApprovalsViewProps> = ({ userName }) => {
   const queryClient = useQueryClient();
-  const { data: approvals = [], isLoading, isError } = useQuery({ queryKey: ["approvals"], queryFn: getApprovals });
+  const { data: approvals = [], isLoading, isError } = useQuery<ApprovalItem[]>({
+    queryKey: ["approvals"],
+    queryFn: getApprovals,
+  });
   const actionMutation = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "approve" | "reject" }) => submitApprovalAction(id, action),
     onSuccess: () => {
@@ -22,7 +30,10 @@ export default function ApprovalsView() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Approvals</h1>
-          <p className="page-subtitle">Human-in-the-loop review for consequential and high-risk actions</p>
+          <p className="page-subtitle">
+            Human-in-the-loop review for consequential and high-risk actions
+            {userName ? ` • Reviewer: ${userName}` : ""}
+          </p>
         </div>
         <span className="badge badge-info">🛡️ Zero unauthorized execution</span>
       </div>
@@ -89,4 +100,6 @@ export default function ApprovalsView() {
       )}
     </div>
   );
-}
+};
+
+export default ApprovalsView;

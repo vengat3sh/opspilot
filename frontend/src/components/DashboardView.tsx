@@ -1,21 +1,54 @@
+import React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getDashboardMetrics } from "../api";
+import { getDashboardMetrics, type LLMStatus } from "../api";
 
 function formatNum(n: number) { return n.toLocaleString(); }
 
-export default function DashboardView() {
+interface DashboardViewProps {
+  userName?: string;
+  userEmail?: string;
+  userRoles?: string[];
+  llmStatus?: LLMStatus;
+  provider?: "ollama" | "cloud";
+  onSwitchProvider?: (provider: "ollama" | "cloud") => void;
+  onOpenEngineer?: () => void;
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  userName = "Engineer",
+  userEmail,
+  userRoles = [],
+  llmStatus,
+  provider = "cloud",
+  onSwitchProvider,
+  onOpenEngineer,
+}) => {
   const { data: metrics, isLoading, isError, refetch } = useQuery({
     queryKey: ["dashboard-metrics"],
     queryFn: getDashboardMetrics,
     refetchInterval: 10_000,
   });
 
+  const displayName = userName?.trim() || "Engineer";
+  const firstName = displayName.split(" ")[0];
+
   if (isLoading) {
     return (
       <div className="view-container">
-        <div className="page-header"><div><h1 className="page-title">Analytics</h1><p className="page-subtitle">Live system telemetry and AI operations intelligence</p></div></div>
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Analytics & Operations</h1>
+            <p className="page-subtitle">Welcome back, {displayName} • Telemetry loading…</p>
+          </div>
+        </div>
         <div className="grid grid-4">
-          {Array.from({ length: 4 }).map((_, i) => <div key={i} className="card card-pad"><div className="skeleton" style={{ height: 18, width: "60%", marginBottom: 12 }} /><div className="skeleton" style={{ height: 32, width: "40%", marginBottom: 8 }} /><div className="skeleton" style={{ height: 14, width: "70%" }} /></div>)}
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="card card-pad">
+              <div className="skeleton" style={{ height: 18, width: "60%", marginBottom: 12 }} />
+              <div className="skeleton" style={{ height: 32, width: "40%", marginBottom: 8 }} />
+              <div className="skeleton" style={{ height: 14, width: "70%" }} />
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -24,7 +57,12 @@ export default function DashboardView() {
   if (isError) {
     return (
       <div className="view-container">
-        <div className="empty-state">Unable to load analytics. <button className="btn btn-secondary btn-sm" style={{ marginLeft: 8 }} onClick={() => refetch()}>Retry</button></div>
+        <div className="empty-state">
+          Unable to load analytics.{" "}
+          <button className="btn btn-secondary btn-sm" style={{ marginLeft: 8 }} onClick={() => refetch()}>
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
@@ -33,15 +71,85 @@ export default function DashboardView() {
 
   return (
     <div className="view-container">
-      <div className="page-header">
+      {/* Welcome Banner with Logged-in User Profile & AI Mode */}
+      <div
+        className="card card-pad"
+        style={{
+          background: "linear-gradient(135deg, rgba(99,102,241,0.14), rgba(139,92,246,0.08)), var(--surface)",
+          marginBottom: 16,
+          border: "1px solid var(--border)",
+        }}
+      >
+        <div className="row-between" style={{ flexWrap: "wrap", gap: 16, alignItems: "center" }}>
+          <div>
+            <div className="row" style={{ gap: 8, marginBottom: 6, flexWrap: "wrap", alignItems: "center" }}>
+              <span className="badge badge-info">👤 Authenticated Session</span>
+              {userRoles.length > 0 && (
+                <span className="badge badge-neutral">Role: {userRoles.join(", ")}</span>
+              )}
+              <span className={`badge ${provider === "ollama" ? "badge-success" : "badge-info"}`}>
+                ⚡ AI Engine: {provider === "ollama" ? "Local Ollama" : "Cloud (24/7)"}
+              </span>
+            </div>
+            <h1 className="page-title" style={{ margin: "4px 0" }}>
+              Welcome back, {firstName}!
+            </h1>
+            <p className="page-subtitle" style={{ margin: 0 }}>
+              Logged in as <strong style={{ color: "var(--text)" }}>{displayName}</strong>
+              {userEmail ? ` (${userEmail})` : ""} • Desktop User Operations Command Center
+            </p>
+          </div>
+
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {onSwitchProvider && (
+              <div
+                className="row"
+                style={{
+                  background: "var(--surface-2)",
+                  padding: 4,
+                  borderRadius: 10,
+                  border: "1px solid var(--border)",
+                  gap: 4,
+                }}
+              >
+                <button
+                  type="button"
+                  className={`btn btn-sm ${provider === "ollama" ? "btn-primary" : "btn-ghost"}`}
+                  onClick={() => onSwitchProvider("ollama")}
+                  title={llmStatus?.ollama_reachable ? "Local AI model connected" : "Local Ollama model"}
+                >
+                  💻 Local AI {llmStatus?.ollama_reachable ? "🟢" : "⚪"}
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${provider === "cloud" ? "btn-primary" : "btn-ghost"}`}
+                  onClick={() => onSwitchProvider("cloud")}
+                  title="Cloud LLM 24/7 Inference"
+                >
+                  ☁️ Cloud AI ⚡
+                </button>
+              </div>
+            )}
+            {onOpenEngineer && (
+              <button className="btn btn-secondary" onClick={onOpenEngineer} type="button">
+                🧠 Open AI Engineer
+              </button>
+            )}
+            <button className="btn btn-secondary" onClick={() => refetch()} type="button">
+              ↻ Refresh
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="page-header" style={{ marginBottom: 12 }}>
         <div>
-          <h1 className="page-title">Analytics</h1>
-          <p className="page-subtitle">Live system telemetry and AI operations intelligence</p>
+          <h2 className="section-title" style={{ fontSize: 18, margin: 0 }}>Operational Telemetry & Intelligence</h2>
+          <p className="page-subtitle" style={{ fontSize: 13, margin: 0 }}>Live metrics collected from system agents and database records</p>
         </div>
-        <div className="row" style={{ flexWrap: "wrap" }}>
-          <span className={`badge ${m.system_health === "healthy" ? "badge-success" : m.system_health === "degraded" ? "badge-warning" : "badge-error"}`}>● System {m.system_health}</span>
-          <button className="btn btn-secondary" onClick={() => refetch()} type="button">↻ Refresh</button>
-        </div>
+        <span className={`badge ${m.system_health === "healthy" ? "badge-success" : m.system_health === "degraded" ? "badge-warning" : "badge-error"}`}>
+          ● System {m.system_health}
+        </span>
       </div>
 
       <div className="grid grid-4">
@@ -82,6 +190,7 @@ export default function DashboardView() {
             </div>
             <div className="row-between"><span className="muted">Estimated cloud cost</span><span className="badge badge-success">{m.estimated_api_cost}</span></div>
             <div className="row-between"><span className="muted">Open tickets</span><strong>{m.open_tickets}</strong></div>
+            <div className="row-between"><span className="muted">Active User</span><span className="badge badge-info">{displayName}</span></div>
           </div>
         </div>
 
@@ -107,4 +216,6 @@ export default function DashboardView() {
       </div>
     </div>
   );
-}
+};
+
+export default DashboardView;

@@ -641,7 +641,18 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
 
       <main className="app-main">
         {dccTabs.has(activeTab) && (
-          <DeveloperCommandCenter tab={activeTab as any} searchQuery={search} onConnectRepo={() => setActiveTab("connect")} onOpenEngineer={() => setActiveTab("engineer")} onSelectProject={(p) => { setSelectedProjectId(p.id); setActiveTab("projects"); }} userName={user.full_name || "User"} />
+          <DeveloperCommandCenter
+            tab={activeTab as any}
+            searchQuery={search}
+            onConnectRepo={() => setActiveTab("connect")}
+            onOpenEngineer={() => setActiveTab("engineer")}
+            onSelectProject={(p) => { setSelectedProjectId(p.id); setActiveTab("projects"); }}
+            userName={user.full_name || "User"}
+            userEmail={user.email}
+            userRoles={user.roles}
+            provider={provider}
+            onSwitchProvider={(p) => setProvider(p)}
+          />
         )}
         {activeTab === "engineer" && (
           <AIEngineerView
@@ -680,13 +691,47 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
             contextNotice={contextNotice}
             editingIndex={editingIndex}
             onCancelEdit={() => { setEditingIndex(null); setInput(""); }}
+            userName={user.full_name || "User"}
+            provider={provider}
+            onSwitchProvider={(p) => setProvider(p)}
+            selectedAgent={selectedAgent}
+            onSelectAgent={setSelectedAgent}
           />
         )}
-        {activeTab === "approvals" && <ApprovalsView />}
-        {activeTab === "knowledge" && <DocumentsView />}
-        {activeTab === "analytics" && <DashboardView />}
-        {activeTab === "agents" && <AgentsView onSelectAgent={handleSelectAgent} />}
-        {activeTab === "tickets" && <TicketsView onInvestigate={handleInvestigateTicket} />}
+        {activeTab === "approvals" && <ApprovalsView userName={user.full_name || "User"} />}
+        {activeTab === "knowledge" && (
+          <DocumentsView
+            userName={user.full_name || "User"}
+            onOpenEngineerWithDoc={(doc) => {
+              setActiveTab("engineer");
+              void sendMessage(`Explain the document "${doc.filename}" and summarize its core operational directives.`);
+            }}
+          />
+        )}
+        {activeTab === "analytics" && (
+          <DashboardView
+            userName={user.full_name || "User"}
+            userEmail={user.email}
+            userRoles={user.roles}
+            llmStatus={status.data}
+            provider={provider}
+            onSwitchProvider={(p) => setProvider(p)}
+            onOpenEngineer={() => setActiveTab("engineer")}
+          />
+        )}
+        {activeTab === "agents" && (
+          <AgentsView
+            onSelectAgent={handleSelectAgent}
+            userName={user.full_name || "User"}
+            provider={provider}
+          />
+        )}
+        {activeTab === "tickets" && (
+          <TicketsView
+            onInvestigate={handleInvestigateTicket}
+            userName={user.full_name || "User"}
+          />
+        )}
       </main>
     </div>
   );

@@ -85,11 +85,29 @@ export function CommandPalette({ open, onClose, onNavigate }: { open: boolean; o
 
 export function TopNav() { return null; } // Navigation is handled by App shell header
 
-export default function DeveloperCommandCenter({
-  tab, onSelectProject, onOpenEngineer, onConnectRepo, searchQuery, userName = "User",
-}: {
-  tab: Tab; onSelectProject: (p: ProjectItem) => void; onOpenEngineer: () => void; onConnectRepo: () => void; searchQuery: string; userName?: string;
-}) {
+export const DeveloperCommandCenter: React.FC<{
+  tab: Tab;
+  onSelectProject: (p: ProjectItem) => void;
+  onOpenEngineer: () => void;
+  onConnectRepo: () => void;
+  searchQuery: string;
+  userName?: string;
+  userEmail?: string;
+  userRoles?: string[];
+  provider?: "ollama" | "cloud";
+  onSwitchProvider?: (provider: "ollama" | "cloud") => void;
+}> = ({
+  tab,
+  onSelectProject,
+  onOpenEngineer,
+  onConnectRepo,
+  searchQuery,
+  userName = "User",
+  userEmail,
+  userRoles = [],
+  provider = "cloud",
+  onSwitchProvider,
+}) => {
   const projectsQ = useQuery({ queryKey: ["projects"], queryFn: getProjects, staleTime: 30_000 });
   const metricsQ = useQuery({ queryKey: ["dashboard-metrics"], queryFn: getDashboardMetrics, staleTime: 15_000 });
   const deploymentsQ = useQuery({ queryKey: ["deployments"], queryFn: () => getDeployments(), staleTime: 20_000 });
@@ -391,12 +409,30 @@ export default function DeveloperCommandCenter({
       <div className="card card-pad" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.12), rgba(139,92,246,0.08)), var(--surface)", marginBottom: 16 }}>
         <div className="page-header" style={{ marginBottom: 0 }}>
           <div>
-            <div className="badge badge-info" style={{ marginBottom: 10 }}>OpsPilot 3.0 • Developer Command Center</div>
-            <h1 className="page-title">Welcome back{userName && userName !== "User" ? `, ${userName.split(" ")[0]}` : ""}</h1>
-            <p className="page-subtitle">Connect repositories, run AI engineering tasks, manage deployments, and monitor incidents from one secure workspace.</p>
-            <div className="row" style={{ marginTop: 14, flexWrap: "wrap" }}>
+            <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <div className="badge badge-info">OpsPilot 3.0 • Developer Command Center</div>
+              {userRoles.length > 0 && <span className="badge badge-neutral">Role: {userRoles.join(", ")}</span>}
+              <span className={`badge ${provider === "ollama" ? "badge-success" : "badge-info"}`}>
+                Engine: {provider === "ollama" ? "Local AI" : "Cloud AI"}
+              </span>
+            </div>
+            <h1 className="page-title">Welcome back{userName && userName !== "User" ? `, ${userName}` : ""}</h1>
+            <p className="page-subtitle">
+              Logged in as <strong>{userName}</strong>{userEmail ? ` (${userEmail})` : ""} • Connect repositories, run AI engineering tasks, manage deployments, and monitor incidents from one secure workspace.
+            </p>
+            <div className="row" style={{ marginTop: 14, flexWrap: "wrap", gap: 8 }}>
               <button className="btn btn-primary" onClick={onConnectRepo}>Connect repository</button>
               <button className="btn btn-secondary" onClick={onOpenEngineer}>Open AI Engineer</button>
+              {onSwitchProvider && (
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => onSwitchProvider(provider === "cloud" ? "ollama" : "cloud")}
+                  title="Toggle Local Ollama vs Cloud provider"
+                >
+                  🔄 Switch to {provider === "cloud" ? "Local AI (Ollama)" : "Cloud AI"}
+                </button>
+              )}
             </div>
           </div>
           <div className="stack" style={{ minWidth: 220 }}>
@@ -461,4 +497,6 @@ export default function DeveloperCommandCenter({
       </div>
     </div>
   );
-}
+};
+
+export default DeveloperCommandCenter;

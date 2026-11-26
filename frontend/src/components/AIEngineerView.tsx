@@ -58,6 +58,11 @@ interface Props {
   contextNotice: string | null;
   editingIndex: number | null;
   onCancelEdit: () => void;
+  userName?: string;
+  provider?: "ollama" | "cloud";
+  onSwitchProvider?: (provider: "ollama" | "cloud") => void;
+  selectedAgent?: string;
+  onSelectAgent?: (agent: string) => void;
 }
 
 const QUICK_TASKS = [
@@ -187,7 +192,7 @@ function DiffView({ ops }: { ops: ToolOperation[] }) {
   );
 }
 
-export default function AIEngineerView({
+export const AIEngineerView: React.FC<Props> = ({
   turns,
   input,
   setInput,
@@ -223,7 +228,12 @@ export default function AIEngineerView({
   contextNotice,
   editingIndex,
   onCancelEdit,
-}: Props) {
+  userName = "User",
+  provider = "cloud",
+  onSwitchProvider,
+  selectedAgent = "auto",
+  onSelectAgent,
+}: Props) => {
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [tab, setTab] = useState<"tools" | "diff">("tools");
@@ -255,7 +265,36 @@ export default function AIEngineerView({
       <section className="engineer-main">
         <div className="engineer-hero-bar">
           <div style={{ minWidth: 0 }}>
-            <div className="badge badge-info" style={{ marginBottom: 8 }}>OpsPilot AI Engineer</div>
+            <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 8, flexWrap: "wrap" }}>
+              <div className="badge badge-info">OpsPilot AI Engineer</div>
+              <span className="badge badge-neutral">User: {userName}</span>
+              {onSwitchProvider && (
+                <button
+                  type="button"
+                  className={`badge ${provider === "ollama" ? "badge-success" : "badge-info"}`}
+                  onClick={() => onSwitchProvider(provider === "ollama" ? "cloud" : "ollama")}
+                  style={{ cursor: "pointer", border: "1px solid var(--border)" }}
+                  title="Click to switch AI Engine provider"
+                >
+                  ⚡ Engine: {provider === "ollama" ? "Local AI (Ollama)" : "Cloud AI"} 🔄
+                </button>
+              )}
+              {onSelectAgent && (
+                <select
+                  className="select"
+                  value={selectedAgent}
+                  onChange={e => onSelectAgent(e.target.value)}
+                  style={{ padding: "2px 8px", fontSize: 12, height: 26 }}
+                  title="Select AI Agent specialization"
+                >
+                  <option value="auto">Auto Router</option>
+                  <option value="knowledge">Knowledge Agent</option>
+                  <option value="research">Research Agent</option>
+                  <option value="operations">Operations Agent</option>
+                  <option value="analytics">Analytics Agent</option>
+                </select>
+              )}
+            </div>
             <h2 className="engineer-title">
               {activeConversation?.title || "Autonomous engineering workspace"}
             </h2>
@@ -667,4 +706,7 @@ export default function AIEngineerView({
       </aside>
     </div>
   );
-}
+};
+
+export default AIEngineerView;
+
