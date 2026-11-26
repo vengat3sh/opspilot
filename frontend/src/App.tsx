@@ -37,9 +37,11 @@ import DashboardView from "./components/DashboardView";
 import DeveloperCommandCenter, { CommandPalette } from "./components/DeveloperCommandCenter";
 import DocumentsView from "./components/DocumentsView";
 import TicketsView from "./components/TicketsView";
+import CodeStudio from "./components/CodeStudio";
+import TerminalWorkbench from "./components/TerminalWorkbench";
 
 type NavTab =
-  | "overview" | "projects" | "connect" | "engineer" | "code" | "git" | "prs"
+  | "overview" | "projects" | "connect" | "engineer" | "code" | "terminal" | "git" | "prs"
   | "cloud" | "infra" | "build" | "history" | "monitoring" | "incidents"
   | "approvals" | "knowledge" | "analytics" | "settings" | "agents" | "tickets";
 
@@ -67,7 +69,8 @@ const NAV: Array<{ id: NavTab; label: string; icon: string; section: string }> =
   { id: "projects", label: "Projects", icon: "📦", section: "Main" },
   { id: "connect", label: "Connect", icon: "🔗", section: "Main" },
   { id: "engineer", label: "AI Engineer", icon: "🧠", section: "Engineering" },
-  { id: "code", label: "Code Changes", icon: "📝", section: "Engineering" },
+  { id: "code", label: "Code Studio", icon: "⚡", section: "Engineering" },
+  { id: "terminal", label: "Terminal", icon: "💻", section: "Engineering" },
   { id: "git", label: "Git Ops", icon: "🌿", section: "Engineering" },
   { id: "prs", label: "Pull Requests", icon: "🔀", section: "Engineering" },
   { id: "cloud", label: "Cloud", icon: "☁️", section: "Delivery" },
@@ -84,7 +87,7 @@ const NAV: Array<{ id: NavTab; label: string; icon: string; section: string }> =
   { id: "settings", label: "Settings", icon: "⚙️", section: "System" },
 ];
 
-const TOP_NAV_IDS: NavTab[] = ["overview", "projects", "engineer", "build", "monitoring", "incidents", "approvals"];
+const TOP_NAV_IDS: NavTab[] = ["overview", "engineer", "code", "terminal", "projects", "monitoring", "approvals"];
 
 function AuthGate({ onAuthenticated }: { onAuthenticated: (user: AuthUser) => void }) {
   const [view, setView] = useState<"choice" | "user-login" | "user-signup" | "admin-login">("choice");
@@ -547,7 +550,7 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
     return items;
   }, [approvalsQuery.data, incidentsQuery.data]);
 
-  const dccTabs = new Set<NavTab>(["overview", "projects", "connect", "code", "git", "prs", "cloud", "infra", "build", "history", "monitoring", "incidents", "settings", "knowledge", "analytics"]);
+  const dccTabs = new Set<NavTab>(["overview", "projects", "connect", "git", "prs", "cloud", "infra", "build", "history", "monitoring", "incidents", "settings"]);
   const initials = (user.full_name || "U").trim().split(/\s+/).map(s => s[0]).slice(0, 2).join("").toUpperCase();
   const sections = Array.from(new Set(NAV.map(n => n.section)));
 
@@ -696,6 +699,26 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
             onSwitchProvider={(p) => setProvider(p)}
             selectedAgent={selectedAgent}
             onSelectAgent={setSelectedAgent}
+          />
+        )}
+        {activeTab === "code" && (
+          <CodeStudio
+            userName={user.full_name || "User"}
+            onAskAI={(snippet, task) => {
+              setActiveTab("engineer");
+              void sendMessage(`\`\`\`\n${snippet}\n\`\`\`\n\nTask: ${task}`);
+            }}
+          />
+        )}
+        {activeTab === "terminal" && (
+          <TerminalWorkbench
+            userName={user.full_name || "User"}
+            provider={provider}
+            llmStatus={status.data}
+            onSendChatTask={(task) => {
+              setActiveTab("engineer");
+              void sendMessage(`Run operational command task: ${task}`);
+            }}
           />
         )}
         {activeTab === "approvals" && <ApprovalsView userName={user.full_name || "User"} />}
