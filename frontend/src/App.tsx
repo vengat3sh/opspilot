@@ -41,9 +41,10 @@ import CodeStudio from "./components/CodeStudio";
 import TerminalWorkbench from "./components/TerminalWorkbench";
 import AgentWorkbench from "./components/AgentWorkbench";
 import QuickstartGuide from "./components/QuickstartGuide";
+import OpsPilotStudio from "./components/OpsPilotStudio";
 
 type NavTab =
-  | "overview" | "workspace" | "projects" | "connect" | "engineer" | "code" | "terminal" | "git" | "prs"
+  | "studio" | "overview" | "workspace" | "projects" | "connect" | "engineer" | "code" | "terminal" | "git" | "prs"
   | "cloud" | "infra" | "build" | "history" | "monitoring" | "incidents"
   | "approvals" | "knowledge" | "analytics" | "settings" | "agents" | "tickets";
 
@@ -67,6 +68,7 @@ function getInitialTheme(): "light" | "dark" {
 }
 
 const NAV: Array<{ id: NavTab; label: string; icon: string; section: string }> = [
+  { id: "studio", label: "Studio IDE", icon: "✨", section: "Main" },
   { id: "overview", label: "Overview", icon: "🏠", section: "Main" },
   { id: "workspace", label: "Agent Workspace", icon: "🌌", section: "Engineering" },
   { id: "projects", label: "Projects", icon: "📦", section: "Main" },
@@ -90,7 +92,7 @@ const NAV: Array<{ id: NavTab; label: string; icon: string; section: string }> =
   { id: "settings", label: "Settings", icon: "⚙️", section: "System" },
 ];
 
-const TOP_NAV_IDS: NavTab[] = ["overview", "workspace", "engineer", "code", "terminal", "projects", "monitoring", "approvals"];
+const TOP_NAV_IDS: NavTab[] = ["studio", "overview", "workspace", "engineer", "code", "terminal", "projects", "monitoring", "approvals"];
 
 function AuthGate({ onAuthenticated }: { onAuthenticated: (user: AuthUser) => void }) {
   const [view, setView] = useState<"choice" | "user-login" | "user-signup" | "admin-login">("choice");
@@ -274,7 +276,7 @@ export default function App() {
 
 function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser; theme: "light" | "dark"; setTheme: (t: "light" | "dark") => void; onSignOut: () => Promise<void> }) {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTabState] = useState<NavTab>("overview");
+  const [activeTab, setActiveTabState] = useState<NavTab>("studio");
   const [, setTabHistory] = useState<NavTab[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<string>("auto");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -332,7 +334,19 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   function setPending(v: boolean) { isPendingRef.current = v; setIsPendingUI(v); }
   function refreshConversations() { void queryClient.invalidateQueries({ queryKey: ["conversations"] }); }
   function refreshTools() { void queryClient.invalidateQueries({ queryKey: ["tool-ops"] }); }
-  function startNewChat() { abortRef.current?.abort(); setActiveConversationId(null); setTurns([]); setInput(""); setEditingIndex(null); setLastAssistantId(null); setOlderCursor(null); setHasOlder(false); setContextNotice(null); setPending(false); setActiveTab("engineer"); }
+  function startNewChat(options?: { keepTab?: boolean }) {
+    abortRef.current?.abort();
+    setActiveConversationId(null);
+    setTurns([]);
+    setInput("");
+    setEditingIndex(null);
+    setLastAssistantId(null);
+    setOlderCursor(null);
+    setHasOlder(false);
+    setContextNotice(null);
+    setPending(false);
+    if (!options?.keepTab) setActiveTab("engineer");
+  }
 
   function messageToTurn(m: MessageItem): Turn | null {
     if (m.role !== "user" && m.role !== "assistant") return null;
@@ -359,7 +373,7 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
     };
   }
 
-  async function openConversation(conv: ConversationItem) {
+  async function openConversation(conv: ConversationItem, options?: { keepTab?: boolean }) {
     abortRef.current?.abort();
     setActiveConversationId(conv.id);
     setSelectedProjectId(conv.project_id || null);
@@ -368,7 +382,7 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
     setLastAssistantId(null);
     setContextNotice(null);
     setPending(false);
-    setActiveTab("engineer");
+    if (!options?.keepTab) setActiveTab("engineer");
     setLoadingMessages(true);
     try {
       const page = await getMessages(conv.id, { limit: 50 });
@@ -459,7 +473,6 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
     setInput("");
     setEditingIndex(null);
     setPending(true);
-    setActiveTab("engineer");
     const idempotencyKey = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`);
     let conversationId = activeConversationId;
     const updateLast = (patch: Partial<Turn>) => setTurns(prev => {
@@ -557,12 +570,40 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   const initials = (user.full_name || "U").trim().split(/\s+/).map(s => s[0]).slice(0, 2).join("").toUpperCase();
   const sections = Array.from(new Set(NAV.map(n => n.section)));
 
+  if (activeTab === "studio") {
+    return (
+      <OpsPilotStudio
+        user={user}
+        turns={turns}
+        input={input}
+        setInput={setInput}
+        isPending={isPendingUI}
+        onSend={(text) => void sendMessage(text)}
+        onCancel={handleCancel}
+        conversations={conversationsQuery.data?.items ?? []}
+        activeConversationId={activeConversationId}
+        onNewConversation={() => startNewChat({ keepTab: true })}
+        onOpenConversation={(conv) => void openConversation(conv, { keepTab: true })}
+        projects={projectsQuery.data ?? []}
+        selectedProjectId={selectedProjectId}
+        onSelectProject={(id) => void handleSelectProject(id)}
+        provider={provider}
+        onSwitchProvider={setProvider}
+        selectedAgent={selectedAgent}
+        onSelectAgent={setSelectedAgent}
+        onRegenerate={handleRegenerate}
+        onSignOut={() => void onSignOut()}
+        onOpenTab={(tab) => setActiveTab(tab as NavTab)}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
           <button className="hamburger" type="button" aria-label="Open navigation menu" onClick={() => setMobileNavOpen(true)}>☰</button>
-          <div className="brand" role="button" tabIndex={0} onClick={() => setActiveTab("overview")} onKeyDown={(e) => e.key === "Enter" && setActiveTab("overview")}>
+          <div className="brand" role="button" tabIndex={0} onClick={() => setActiveTab("studio")} onKeyDown={(e) => e.key === "Enter" && setActiveTab("studio")}>
             <div className="brand-mark">⚡</div>
             <div>
               <div className="brand-text">OpsPilot</div>
@@ -620,7 +661,7 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
               <div className="brand"><div className="brand-mark">⚡</div><div className="brand-text">OpsPilot</div></div>
               <button className="icon-btn" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}>✕</button>
             </div>
-            <button className="mobile-nav-item" type="button" onClick={startNewChat}>+ New task session</button>
+            <button className="mobile-nav-item" type="button" onClick={() => startNewChat()}>+ New task session</button>
             {sections.map(section => (
               <div key={section}>
                 <div className="mobile-nav-group">{section}</div>

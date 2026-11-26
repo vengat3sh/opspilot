@@ -122,7 +122,7 @@ export const AgentWorkbench: React.FC<AgentWorkbenchProps> = ({
 
   return (
     <div className="view-container">
-      {/* Top Banner: Antigravity-Style Environment Header */}
+      {/* Top Banner: IDE-Style Environment Header */}
       <div
         className="card card-pad"
         style={{
@@ -134,7 +134,7 @@ export const AgentWorkbench: React.FC<AgentWorkbenchProps> = ({
         <div className="row-between" style={{ flexWrap: "wrap", gap: 14, alignItems: "center" }}>
           <div>
             <div className="row" style={{ gap: 8, marginBottom: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <span className="badge badge-primary">⚡ Antigravity Agent Workspace</span>
+              <span className="badge badge-primary">⚡ Agent Workspace</span>
               <span className="badge badge-success">● Subagent Swarm: Ready</span>
               <span className="badge badge-info">Identity: Senior AI Architect</span>
               <span className="badge badge-neutral">User: {userName}</span>
