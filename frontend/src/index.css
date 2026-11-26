@@ -360,6 +360,45 @@ th { color: var(--text-muted); font-weight: 700; font-size: 12px; text-transform
   .conv-list { max-height: 240px; }
 }
 
+/* Agent Workbench Mobile Responsiveness */
+.agent-workbench-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 14px;
+}
+
+.agent-token-card {
+  min-width: 260px;
+}
+
+@media (max-width: 860px) {
+  .agent-workbench-grid {
+    grid-template-columns: 1fr;
+  }
+  .agent-token-card {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .agent-dispatch-form {
+    flex-direction: column !important;
+  }
+  .agent-dispatch-form button {
+    width: 100%;
+  }
+  .agent-tab-bar {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 4px;
+  }
+  .agent-tab-bar button {
+    font-size: 11px !important;
+    padding: 6px 4px !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

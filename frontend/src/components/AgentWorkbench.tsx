@@ -149,12 +149,11 @@ export const AgentWorkbench: React.FC<AgentWorkbenchProps> = ({
 
           {/* Context Token Visualizer Pill */}
           <div
-            className="card"
+            className="card agent-token-card"
             style={{
               padding: "10px 16px",
               background: "var(--surface-2)",
               border: "1px solid var(--border)",
-              minWidth: 260,
             }}
           >
             <div className="row-between" style={{ fontSize: 12, marginBottom: 4 }}>
@@ -208,7 +207,7 @@ export const AgentWorkbench: React.FC<AgentWorkbenchProps> = ({
       </div>
 
       {/* Main Multi-Pane Workbench */}
-      <div className="grid" style={{ gridTemplateColumns: "1.4fr 1fr", gap: 14 }}>
+      <div className="agent-workbench-grid">
         {/* Left Column: Live Steps Checklist & Tool Dispatch */}
         <div className="stack" style={{ gap: 14 }}>
           {/* Autonomous Steps Checklist */}
@@ -296,7 +295,7 @@ export const AgentWorkbench: React.FC<AgentWorkbenchProps> = ({
             <p className="muted" style={{ fontSize: 13, marginBottom: 10 }}>
               Dispatch instructions directly to the multi-agent swarm with tool access (file editing, terminal commands, database migrations, and RAG search).
             </p>
-            <form onSubmit={handleDispatch} className="row" style={{ gap: 8 }}>
+            <form onSubmit={handleDispatch} className="row agent-dispatch-form" style={{ gap: 8 }}>
               <input
                 className="input"
                 style={{ flex: 1 }}
@@ -315,7 +314,7 @@ export const AgentWorkbench: React.FC<AgentWorkbenchProps> = ({
         <div className="stack" style={{ gap: 14 }}>
           {/* Tab Bar */}
           <div className="card card-pad" style={{ padding: 6 }}>
-            <div className="row" style={{ gap: 4 }}>
+            <div className="row agent-tab-bar" style={{ gap: 4 }}>
               <button
                 type="button"
                 className={`btn btn-sm ${activeTab === "tools" ? "btn-primary" : "btn-ghost"}`}
