@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -26,7 +27,7 @@ import {
   Library,
   LogOut,
   Moon,
-  PanelLeft,
+  Menu,
   PanelLeftClose,
   Plus,
   Rocket,
@@ -239,9 +240,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
   incidentsCount = 0,
   children,
 }) => {
-  const [sidebarOpen, setSidebarOpen] = useState(
-    () => (typeof window === "undefined" ? true : window.innerWidth > 768)
-  );
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [convsExpanded, setConvsExpanded] = useState(true);
   const [conversationFilter, setConversationFilter] = useState("");
@@ -278,6 +277,21 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const buttons = document.querySelectorAll(".ag-rail-sub-btn");
+    if (!buttons.length) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        buttons,
+        { opacity: 0, y: -6, scale: 0.92 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.22, stagger: 0.025, ease: "power2.out", clearProps: "transform" }
+      );
+    });
+    return () => ctx.revert();
+  }, [activeSection.id]);
 
   const closeSidebarOnMobile = () => {
     if (typeof window !== "undefined" && window.innerWidth <= 768) setSidebarOpen(false);
@@ -348,12 +362,15 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
         <div className="ag-titlebar-left">
           <button
             type="button"
-            className="ag-btn-icon"
+            className={`ag-btn-icon ag-menu-toggle ${sidebarOpen ? "is-open" : ""}`}
             onClick={() => setSidebarOpen(open => !open)}
-            title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+            title={sidebarOpen ? "Close sidebar" : "Open sidebar"}
+            aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
+            aria-expanded={sidebarOpen}
           >
-            {sidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeft className="w-4 h-4" />}
+            <span className="ag-menu-toggle-icon">
+              {sidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </span>
           </button>
 
           <button
@@ -563,6 +580,27 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                 >
                   <Icon className="w-4 h-4" />
                 </button>
+                {isActive && (
+                  <div className="ag-rail-sub" aria-label={`${section.label} pages`}>
+                    {section.pages.map(page => {
+                      const PIcon = page.Icon;
+                      const pageActive = page.id === activeTab;
+                      return (
+                        <button
+                          key={page.id}
+                          type="button"
+                          className={`ag-rail-btn ag-rail-sub-btn ${pageActive ? "active" : ""}`}
+                          onClick={() => navigate(page.id)}
+                          title={page.label}
+                          aria-label={page.label}
+                          aria-current={pageActive ? "page" : undefined}
+                        >
+                          <PIcon className="w-3.5 h-3.5" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </React.Fragment>
             );
           })}

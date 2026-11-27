@@ -1910,6 +1910,49 @@ th { color: var(--text-muted); font-weight: 700; font-size: 12px; text-transform
   background: linear-gradient(90deg, transparent, var(--ag-border-3), transparent);
 }
 
+.ag-rail-sub {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  padding: 2px 0 4px;
+}
+
+.ag-rail-sub-btn {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 8px !important;
+  color: var(--ag-subtle);
+  opacity: 0.88;
+}
+
+.ag-rail-sub-btn:hover {
+  opacity: 1;
+}
+
+.ag-rail-sub-btn.active {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ag-accent-soft) 90%, transparent);
+  border-color: var(--ag-accent-border);
+  color: var(--ag-accent-light);
+}
+
+.ag-rail-sub-btn.active::before {
+  display: none;
+}
+
+.ag-menu-toggle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.22s ease;
+}
+
+.ag-menu-toggle.is-open .ag-menu-toggle-icon {
+  transform: scale(1.02);
+}
+
 .ag-rail-btn {
   width: 36px;
   height: 36px;
