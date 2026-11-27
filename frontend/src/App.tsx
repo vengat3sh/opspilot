@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAppToast } from "./components/Toast";
+import { ToastComponent, useAppToast } from "./components/Toast";
 
 import {
   authLogout,
@@ -83,7 +83,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [theme, setTheme] = useState<"light" | "dark">(getInitialTheme);
-  const { toast } = useAppToast();
+  const toastApi = useAppToast();
+  const { toast } = toastApi;
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -106,10 +107,35 @@ export default function App() {
       </div>
     );
   }
-  if (!currentUser) {
-    return <AuthGate onAuthenticated={setCurrentUser} />;
-  }
-  return <AuthenticatedApp user={currentUser} theme={theme} setTheme={setTheme} onSignOut={async () => { try { await authLogout(); } catch {} setCurrentUser(null); toast({ title: "Signed out successfully" }) }} />;
+
+  return (
+    <>
+      {!currentUser ? (
+        <AuthGate
+          onAuthenticated={user => {
+            setCurrentUser(user);
+            toast({
+              title: "Welcome to OpsPilot",
+              description: `Signed in as ${user.email}`,
+              variant: "success",
+            });
+          }}
+        />
+      ) : (
+        <AuthenticatedApp
+          user={currentUser}
+          theme={theme}
+          setTheme={setTheme}
+          onSignOut={async () => {
+            try { await authLogout(); } catch {}
+            setCurrentUser(null);
+            toast({ title: "Signed out", description: "You have been signed out securely.", variant: "info" });
+          }}
+        />
+      )}
+      <ToastComponent api={toastApi} />
+    </>
+  );
 }
 
 function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser; theme: "light" | "dark"; setTheme: (t: "light" | "dark") => void; onSignOut: () => Promise<void> }) {

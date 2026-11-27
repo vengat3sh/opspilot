@@ -568,7 +568,11 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
           })}
         </nav>
 
-        {sidebarOpen && <div className="ag-sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
+        <div
+          className={`ag-sidebar-backdrop ${sidebarOpen ? "open" : ""}`}
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
 
         {/* Left IDE Sidebar */}
         <aside className={`ag-sidebar ${sidebarOpen ? "open" : "collapsed"}`}>
