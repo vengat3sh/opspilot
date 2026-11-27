@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import gsap from "gsap";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -278,20 +277,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const buttons = document.querySelectorAll(".ag-rail-sub-btn");
-    if (!buttons.length) return;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        buttons,
-        { opacity: 0, y: -6, scale: 0.92 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.22, stagger: 0.025, ease: "power2.out", clearProps: "transform" }
-      );
-    });
-    return () => ctx.revert();
-  }, [activeSection.id]);
+
 
   const closeSidebarOnMobile = () => {
     if (typeof window !== "undefined" && window.innerWidth <= 768) setSidebarOpen(false);
@@ -580,27 +566,6 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                 >
                   <Icon className="w-4 h-4" />
                 </button>
-                {isActive && (
-                  <div className="ag-rail-sub" aria-label={`${section.label} pages`}>
-                    {section.pages.map(page => {
-                      const PIcon = page.Icon;
-                      const pageActive = page.id === activeTab;
-                      return (
-                        <button
-                          key={page.id}
-                          type="button"
-                          className={`ag-rail-btn ag-rail-sub-btn ${pageActive ? "active" : ""}`}
-                          onClick={() => navigate(page.id)}
-                          title={page.label}
-                          aria-label={page.label}
-                          aria-current={pageActive ? "page" : undefined}
-                        >
-                          <PIcon className="w-3.5 h-3.5" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </React.Fragment>
             );
           })}
