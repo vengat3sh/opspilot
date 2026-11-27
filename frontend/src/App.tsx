@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAppToast } from "./components/Toast";
 
 import {
   authLogout,
@@ -46,7 +47,9 @@ import AuthGate from "./components/AuthGate";
 type NavTab =
   | "studio" | "overview" | "workspace" | "projects" | "connect" | "engineer" | "code" | "terminal" | "git" | "prs"
   | "cloud" | "infra" | "build" | "history" | "monitoring" | "incidents"
-  | "approvals" | "knowledge" | "analytics" | "settings" | "agents" | "tickets" | "models";
+  | "approvals" | "knowledge" | "analytics" | "settings" | "agents" | "tickets" | "models"
+  | "build-section" | "connect-section" | "code-section" | "terminal-section" | "engineer-section"
+  | "workspace-section" | "git-section" | "prs-section";
 
 interface Turn {
   id?: string;
@@ -80,6 +83,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [theme, setTheme] = useState<"light" | "dark">(getInitialTheme);
+  const { toast } = useAppToast();
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -105,7 +109,7 @@ export default function App() {
   if (!currentUser) {
     return <AuthGate onAuthenticated={setCurrentUser} />;
   }
-  return <AuthenticatedApp user={currentUser} theme={theme} setTheme={setTheme} onSignOut={async () => { try { await authLogout(); } catch {} setCurrentUser(null); }} />;
+  return <AuthenticatedApp user={currentUser} theme={theme} setTheme={setTheme} onSignOut={async () => { try { await authLogout(); } catch {} setCurrentUser(null); toast({ title: "Signed out successfully" }) }} />;
 }
 
 function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser; theme: "light" | "dark"; setTheme: (t: "light" | "dark") => void; onSignOut: () => Promise<void> }) {
