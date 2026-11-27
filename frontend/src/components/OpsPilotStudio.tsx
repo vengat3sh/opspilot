@@ -241,6 +241,8 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
 }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarHistoryRef = useRef(false);
+  const sidebarOpenRef = useRef(false);
+  useEffect(() => { sidebarOpenRef.current = sidebarOpen; }, [sidebarOpen]);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [convsExpanded, setConvsExpanded] = useState(true);
   const [conversationFilter, setConversationFilter] = useState("");
@@ -288,24 +290,22 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const onPopState = (event: PopStateEvent) => {
-      if (sidebarHistoryRef.current || sidebarOpen) {
+    const onPopState = () => {
+      if (sidebarHistoryRef.current || sidebarOpenRef.current) {
         sidebarHistoryRef.current = false;
         setSidebarOpen(false);
-        // If we just popped back from a sidebar state, don't interfere with tab routing.
-        // App.tsx ignores agSidebar states.
-        void event.state;
       }
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [sidebarOpen]);
+  }, []);
 
 
 
   const closeSidebar = (fromHistory = false) => {
-    if (!fromHistory && sidebarHistoryRef.current && typeof window !== "undefined") {
+    if (!fromHistory && sidebarHistoryRef.current && typeof window !== "undefined" && window.history.state?.agSidebar) {
       sidebarHistoryRef.current = false;
+      setSidebarOpen(false);
       window.history.back();
       return;
     }
