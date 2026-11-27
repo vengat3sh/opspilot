@@ -219,14 +219,19 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   useEffect(() => {
     if (typeof window === "undefined") return;
     const syncFromHash = () => {
+      if ((window as any).__agDrawerPop) return;
       if (window.history.state?.agSidebar) return;
       const next = tabFromHash();
       setActiveTabState(prev => (prev === next ? prev : next));
     };
-    window.addEventListener("popstate", syncFromHash);
+    const onPopState = () => {
+      // Defer so child drawer handler can mark drawer-close pops.
+      setTimeout(syncFromHash, 0);
+    };
+    window.addEventListener("popstate", onPopState);
     window.addEventListener("hashchange", syncFromHash);
     return () => {
-      window.removeEventListener("popstate", syncFromHash);
+      window.removeEventListener("popstate", onPopState);
       window.removeEventListener("hashchange", syncFromHash);
     };
   }, [VALID_TABS]);

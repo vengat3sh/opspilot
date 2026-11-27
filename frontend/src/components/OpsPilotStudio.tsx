@@ -239,10 +239,14 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
   incidentsCount = 0,
   children,
 }) => {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const sidebarHistoryRef = useRef(false);
-  const sidebarOpenRef = useRef(false);
-  useEffect(() => { sidebarOpenRef.current = sidebarOpen; }, [sidebarOpen]);
+  const isDesktop = () => typeof window !== "undefined" && window.innerWidth > 768;
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() => isDesktop());
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const mobileDrawerHistoryRef = useRef(false);
+  const mobileDrawerOpenRef = useRef(false);
+  useEffect(() => { mobileDrawerOpenRef.current = mobileDrawerOpen; }, [mobileDrawerOpen]);
+  // Unified: sidebarOpen means "panel visible" for current viewport
+  const sidebarOpen = isDesktop() ? desktopSidebarOpen : mobileDrawerOpen;
   const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [convsExpanded, setConvsExpanded] = useState(true);
   const [conversationFilter, setConversationFilter] = useState("");
@@ -280,52 +284,186 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, []);
 
+  // Keep sidebar/drawer in browser history so Back closes it first.
+  const panelHistoryRef = useRef(false);
+  const panelMountSkipRef = useRef(true);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (sidebarOpen && !sidebarHistoryRef.current) {
-      window.history.pushState({ agSidebar: true }, "");
-      sidebarHistoryRef.current = true;
+    if (panelMountSkipRef.current) {
+      panelMountSkipRef.current = false;
+      return;
     }
-  }, [sidebarOpen]);
+    const mobile = window.innerWidth <= 768;
+    const panelOpen = mobile ? mobileDrawerOpen : desktopSidebarOpen;
+    if (panelOpen && !panelHistoryRef.current) {
+      window.history.pushState({ agSidebar: "panel" }, "");
+      panelHistoryRef.current = true;
+    }
+  }, [mobileDrawerOpen, desktopSidebarOpen]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onPopState = () => {
-      if (sidebarHistoryRef.current || sidebarOpenRef.current) {
-        sidebarHistoryRef.current = false;
-        setSidebarOpen(false);
+      const state = window.history.state;
+      // Skip orphan agSidebar entries left by silent-close navigation.
+      if (state?.agSidebar === "panel" && !panelHistoryRef.current && !mobileDrawerOpenRef.current) {
+        (window as any).__agDrawerPop = true;
+        setTimeout(() => { (window as any).__agDrawerPop = false; }, 0);
+        window.history.back();
+        return;
+      }
+      if (panelHistoryRef.current || mobileDrawerOpenRef.current) {
+        if (panelHistoryRef.current) {
+          (window as any).__agDrawerPop = true;
+          setTimeout(() => { (window as any).__agDrawerPop = false; }, 0);
+        }
+        panelHistoryRef.current = false;
+        mobileDrawerHistoryRef.current = false;
+        setMobileDrawerOpen(false);
+        if (window.innerWidth > 768) setDesktopSidebarOpen(false);
       }
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-
-
-  const closeSidebar = (fromHistory = false) => {
-    if (!fromHistory && sidebarHistoryRef.current && typeof window !== "undefined" && window.history.state?.agSidebar) {
-      sidebarHistoryRef.current = false;
-      setSidebarOpen(false);
+  const closeMobileDrawer = (fromHistory = false) => {
+    if (!fromHistory && panelHistoryRef.current && typeof window !== "undefined" && window.history.state?.agSidebar === "panel") {
+      panelHistoryRef.current = false;
+      mobileDrawerHistoryRef.current = false;
+      setMobileDrawerOpen(false);
       window.history.back();
       return;
     }
-    sidebarHistoryRef.current = false;
-    setSidebarOpen(false);
+    panelHistoryRef.current = false;
+    mobileDrawerHistoryRef.current = false;
+    setMobileDrawerOpen(false);
   };
 
-  const openSidebar = () => {
-    setSidebarOpen(true);
+  const closeDesktopSidebar = () => {
+    if (panelHistoryRef.current && typeof window !== "undefined" && window.history.state?.agSidebar === "panel") {
+      panelHistoryRef.current = false;
+      setDesktopSidebarOpen(false);
+      window.history.back();
+      return;
+    }
+    panelHistoryRef.current = false;
+    setDesktopSidebarOpen(false);
   };
 
-  const closeSidebarOnMobile = () => {
-    if (typeof window !== "undefined" && window.innerWidth <= 768) closeSidebar();
+  // Close drawer/sidebar on Escape
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (profileOpen) { setProfileOpen(false); return; }
+      if (notifOpen) { setNotifOpen(false); return; }
+      if (window.innerWidth <= 768) {
+        if (mobileDrawerOpenRef.current) closeMobileDrawer();
+      } else {
+        if (desktopSidebarOpen) closeDesktopSidebar();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [profileOpen, notifOpen, desktopSidebarOpen]);
+
+  // Prevent body scroll when mobile drawer is open
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mobile = window.innerWidth <= 768;
+    if (mobile && mobileDrawerOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => { document.body.style.overflow = prev; };
+    }
+  }, [mobileDrawerOpen]);
+
+  // Sync on resize across breakpoint
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia("(max-width: 768px)");
+    const onChange = (e: MediaQueryListEvent | MediaQueryList) => {
+      if (e.matches) {
+        // entering mobile: close desktop panel state, keep drawer closed
+        setMobileDrawerOpen(false);
+        mobileDrawerHistoryRef.current = false;
+        panelHistoryRef.current = false;
+      } else {
+        // entering desktop: close mobile drawer without back if history state
+        if (panelHistoryRef.current && window.history.state?.agSidebar === "panel") {
+          panelHistoryRef.current = false;
+          mobileDrawerHistoryRef.current = false;
+          setMobileDrawerOpen(false);
+          window.history.back();
+        } else {
+          setMobileDrawerOpen(false);
+          mobileDrawerHistoryRef.current = false;
+          panelHistoryRef.current = false;
+        }
+      }
+    };
+    mql.addEventListener("change", onChange as any);
+    return () => mql.removeEventListener("change", onChange as any);
+  }, []);
+
+  const toggleSidebar = () => {
+    setNotifOpen(false);
+    setProfileOpen(false);
+    if (window.innerWidth <= 768) {
+      if (mobileDrawerOpenRef.current) closeMobileDrawer();
+      else setMobileDrawerOpen(true);
+    } else {
+      if (desktopSidebarOpen) closeDesktopSidebar();
+      else setDesktopSidebarOpen(true);
+    }
+  };
+
+  const handleRailClick = (section: NavSection) => {
+    setNotifOpen(false);
+    setProfileOpen(false);
+    const mobile = window.innerWidth <= 768;
+    const isActiveSection = section.id === activeSection.id;
+    if (mobile) {
+      if (mobileDrawerOpen && isActiveSection) {
+        closeMobileDrawer();
+        return;
+      }
+      onOpenTab(section.pages[0].id);
+      setMobileDrawerOpen(true);
+      return;
+    }
+    // desktop
+    if (desktopSidebarOpen && isActiveSection) {
+      closeDesktopSidebar();
+      return;
+    }
+    onOpenTab(section.pages[0].id);
+    setDesktopSidebarOpen(true);
   };
 
   const navigate = (tab: string) => {
     setNotifOpen(false);
     setProfileOpen(false);
+    const mobile = window.innerWidth <= 768;
+    const isSame = tab === activeTab;
+    if (isSame) {
+      // Toggle panel closed on same-icon click
+      if (mobile) {
+        if (mobileDrawerOpenRef.current) closeMobileDrawer();
+        else setMobileDrawerOpen(true);
+      } else {
+        if (desktopSidebarOpen) closeDesktopSidebar();
+        else setDesktopSidebarOpen(true);
+      }
+      return;
+    }
     onOpenTab(tab);
-    closeSidebarOnMobile();
+    if (mobile) {
+      // Close drawer without history.back() to avoid popping the tab we just pushed.
+      mobileDrawerHistoryRef.current = false;
+      setMobileDrawerOpen(false);
+    }
   };
 
   const activeConv = conversations.find(c => c.id === activeConversationId);
@@ -356,13 +494,13 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
   const openConversation = (conv: ConversationItem) => {
     onOpenConversation(conv);
     if (!isStudio) onOpenTab("studio");
-    closeSidebarOnMobile();
+    if (typeof window !== "undefined" && window.innerWidth <= 768) { mobileDrawerHistoryRef.current = false; panelHistoryRef.current = false; setMobileDrawerOpen(false); }
   };
 
   const startConversation = () => {
     onNewConversation();
     if (!isStudio) onOpenTab("studio");
-    closeSidebarOnMobile();
+    if (typeof window !== "undefined" && window.innerWidth <= 768) { mobileDrawerHistoryRef.current = false; panelHistoryRef.current = false; setMobileDrawerOpen(false); }
   };
 
   const badgeFor = (badge?: "approvals" | "incidents") => {
@@ -387,10 +525,11 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
           <button
             type="button"
             className={`ag-btn-icon ag-menu-toggle ${sidebarOpen ? "is-open" : ""}`}
-            onClick={() => (sidebarOpen ? closeSidebar() : openSidebar())}
+            onClick={toggleSidebar}
             title={sidebarOpen ? "Close sidebar" : "Open sidebar"}
             aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
             aria-expanded={sidebarOpen}
+            aria-controls="ag-sidebar-panel"
           >
             <span className="ag-menu-toggle-icon">
               {sidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -597,15 +736,10 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                 <button
                   type="button"
                   className={`ag-rail-btn ${isActive ? "active" : ""}`}
-                  onClick={() => {
-                    onOpenTab(section.pages[0].id);
-                    setNotifOpen(false);
-                    setProfileOpen(false);
-                    setSidebarOpen(true);
-                  }}
+                  onClick={() => handleRailClick(section)}
                   title={section.label}
-                  aria-label={section.label}
-                  aria-current={isActive ? "page" : undefined}
+                  aria-label={`${section.label}${isActive && sidebarOpen ? " (close panel)" : ""}`}
+                  aria-expanded={isActive ? sidebarOpen : undefined}
                 >
                   <Icon className="w-4 h-4" />
                 </button>
@@ -615,13 +749,18 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
         </nav>
 
         <div
-          className={`ag-sidebar-backdrop ${sidebarOpen ? "open" : ""}`}
-          onClick={() => closeSidebar()}
-          aria-hidden="true"
+          className={`ag-sidebar-backdrop ${mobileDrawerOpen ? "open" : ""}`}
+          onClick={() => closeMobileDrawer()}
+          aria-hidden={!mobileDrawerOpen}
         />
 
         {/* Left IDE Sidebar */}
-        <aside className={`ag-sidebar ${sidebarOpen ? "open" : "collapsed"}`}>
+        <aside
+          id="ag-sidebar-panel"
+          className={`ag-sidebar ${sidebarOpen ? "open" : "collapsed"}`}
+          aria-label="Sidebar navigation"
+          aria-hidden={!sidebarOpen}
+        >
           <div className="ag-sidebar-top">
             <button type="button" className="ag-new-chat-btn" onClick={startConversation}>
               <Plus className="w-4 h-4" />
@@ -709,7 +848,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                         className={`ag-project-item ${selectedProjectId === null ? "active" : ""}`}
                         onClick={() => {
                           onSelectProject(null);
-                          closeSidebarOnMobile();
+                          if (typeof window !== "undefined" && window.innerWidth <= 768) { mobileDrawerHistoryRef.current = false; panelHistoryRef.current = false; setMobileDrawerOpen(false); }
                         }}
                       >
                         <FolderGit2 className="w-3.5 h-3.5 text-blue-400" />
@@ -721,7 +860,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                           className={`ag-project-item ${selectedProjectId === project.id ? "active" : ""}`}
                           onClick={() => {
                             onSelectProject(project.id);
-                            closeSidebarOnMobile();
+                            if (typeof window !== "undefined" && window.innerWidth <= 768) { mobileDrawerHistoryRef.current = false; panelHistoryRef.current = false; setMobileDrawerOpen(false); }
                           }}
                         >
                           <FolderGit2 className="w-3.5 h-3.5 text-slate-400" />
@@ -814,7 +953,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                       className={`ag-project-item ${selectedProjectId === null ? "active" : ""}`}
                       onClick={() => {
                         onSelectProject(null);
-                        closeSidebarOnMobile();
+                        if (typeof window !== "undefined" && window.innerWidth <= 768) { mobileDrawerHistoryRef.current = false; panelHistoryRef.current = false; setMobileDrawerOpen(false); }
                       }}
                     >
                       <FolderGit2 className="w-3.5 h-3.5 text-blue-400" />
@@ -826,7 +965,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                         className={`ag-project-item ${selectedProjectId === project.id ? "active" : ""}`}
                         onClick={() => {
                           onSelectProject(project.id);
-                          closeSidebarOnMobile();
+                          if (typeof window !== "undefined" && window.innerWidth <= 768) { mobileDrawerHistoryRef.current = false; panelHistoryRef.current = false; setMobileDrawerOpen(false); }
                         }}
                       >
                         <FolderGit2 className="w-3.5 h-3.5 text-slate-400" />
