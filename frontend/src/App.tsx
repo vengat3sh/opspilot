@@ -140,7 +140,16 @@ export default function App() {
 
 function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser; theme: "light" | "dark"; setTheme: (t: "light" | "dark") => void; onSignOut: () => Promise<void> }) {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTabState] = useState<NavTab>("studio");
+  const VALID_TABS = useMemo(() => new Set<string>([
+    "studio","overview","workspace","projects","connect","engineer","code","terminal","git","prs",
+    "cloud","infra","build","history","monitoring","incidents","approvals","knowledge","analytics","settings","agents","tickets","models"
+  ]), []);
+  const tabFromHash = (): NavTab => {
+    if (typeof window === "undefined") return "studio";
+    const h = window.location.hash.replace(/^#\/?/, "");
+    return VALID_TABS.has(h) ? (h as NavTab) : "studio";
+  };
+  const [activeTab, setActiveTabState] = useState<NavTab>(() => tabFromHash());
   const [, setTabHistory] = useState<NavTab[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<string>("auto");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -207,7 +216,30 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  function setActiveTab(next: NavTab) { setActiveTabState(prev => { if (prev !== next) setTabHistory(h => [...h, prev].slice(-12)); return next; }); }
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncFromHash = () => {
+      const next = tabFromHash();
+      setActiveTabState(prev => (prev === next ? prev : next));
+    };
+    window.addEventListener("popstate", syncFromHash);
+    window.addEventListener("hashchange", syncFromHash);
+    return () => {
+      window.removeEventListener("popstate", syncFromHash);
+      window.removeEventListener("hashchange", syncFromHash);
+    };
+  }, [VALID_TABS]);
+
+  function setActiveTab(next: NavTab) {
+    setActiveTabState(prev => {
+      if (prev !== next) setTabHistory(h => [...h, prev].slice(-12));
+      return next;
+    });
+    if (typeof window !== "undefined") {
+      const nextHash = `#${next}`;
+      if (window.location.hash !== nextHash) window.history.pushState(null, "", nextHash);
+    }
+  }
   function setPending(v: boolean) { isPendingRef.current = v; setIsPendingUI(v); }
   function refreshConversations() { void queryClient.invalidateQueries({ queryKey: ["conversations"] }); }
   function refreshTools() { void queryClient.invalidateQueries({ queryKey: ["tool-ops"] }); }
