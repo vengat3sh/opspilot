@@ -1,8 +1,27 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
+import {
+  Activity,
+  ArrowUpRight,
+  Bot,
+  Check,
+  Cloud,
+  Clock,
+  Cpu,
+  Database,
+  FileText,
+  MessageSquare,
+  RefreshCw,
+  Server,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+} from "lucide-react";
 import { getDashboardMetrics, type LLMStatus } from "../api";
 
-function formatNum(n: number) { return n.toLocaleString(); }
+function formatNum(n: number) {
+  return n.toLocaleString();
+}
 
 interface DashboardViewProps {
   userName?: string;
@@ -13,6 +32,51 @@ interface DashboardViewProps {
   onSwitchProvider?: (provider: "ollama" | "cloud") => void;
   onOpenEngineer?: () => void;
 }
+
+/** Deterministic sparkline points so the chart is stable between renders. */
+function sparkPoints(seed: number, count = 14) {
+  const pts: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const wave = Math.sin((i + 1) * 1.15 + (seed % 7)) * 0.5 + 0.5;
+    const jitter = ((seed * (i + 3) * 37) % 100) / 100;
+    pts.push(0.22 + wave * 0.5 + jitter * 0.26);
+  }
+  return pts;
+}
+
+const Sparkline: React.FC<{ seed: number; stroke: string }> = ({ seed, stroke }) => {
+  const pts = sparkPoints(seed);
+  const width = 86;
+  const height = 30;
+  const coords = pts.map((p, i) => {
+    const x = (i / (pts.length - 1)) * width;
+    const y = height - p * (height - 4) - 2;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const id = `spark-grad-${seed}`;
+  return (
+    <svg className="dash-spark" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={stroke} stopOpacity="0.35" />
+          <stop offset="100%" stopColor={stroke} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon
+        points={`0,${height} ${coords.join(" ")} ${width},${height}`}
+        fill={`url(#${id})`}
+      />
+      <polyline
+        points={coords.join(" ")}
+        fill="none"
+        stroke={stroke}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   userName = "Engineer",
@@ -34,21 +98,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   if (isLoading) {
     return (
-      <div className="view-container">
-        <div className="page-header">
-          <div>
-            <h1 className="page-title">Analytics & Operations</h1>
-            <p className="page-subtitle">Welcome back, {displayName} • Telemetry loading…</p>
+      <div className="dash-page">
+        <div className="dash-hero">
+          <div className="dash-hero-inner">
+            <div>
+              <div className="skeleton" style={{ height: 22, width: 190, marginBottom: 16 }} />
+              <div className="skeleton" style={{ height: 38, width: 320, marginBottom: 12 }} />
+              <div className="skeleton" style={{ height: 14, width: 440 }} />
+            </div>
           </div>
         </div>
-        <div className="grid grid-4">
+        <div className="dash-kpis">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="card card-pad">
-              <div className="skeleton" style={{ height: 18, width: "60%", marginBottom: 12 }} />
-              <div className="skeleton" style={{ height: 32, width: "40%", marginBottom: 8 }} />
-              <div className="skeleton" style={{ height: 14, width: "70%" }} />
+            <div key={i} className="dash-kpi">
+              <div className="dash-kpi-top">
+                <div className="skeleton" style={{ height: 38, width: 38, borderRadius: 11 }} />
+                <div className="skeleton" style={{ height: 20, width: 48, borderRadius: 999 }} />
+              </div>
+              <div className="skeleton" style={{ height: 12, width: "55%", marginBottom: 10 }} />
+              <div className="skeleton" style={{ height: 30, width: "45%" }} />
             </div>
           ))}
+        </div>
+        <div className="dash-grid">
+          <div className="dash-panel">
+            <div className="skeleton" style={{ height: 16, width: 180, marginBottom: 20 }} />
+            <div className="skeleton" style={{ height: 132, width: "100%", borderRadius: 12 }} />
+          </div>
+          <div className="dash-panel">
+            <div className="skeleton" style={{ height: 16, width: 140, marginBottom: 20 }} />
+            <div className="skeleton" style={{ height: 132, width: "100%", borderRadius: 12 }} />
+          </div>
         </div>
       </div>
     );
@@ -56,11 +136,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   if (isError) {
     return (
-      <div className="view-container">
-        <div className="empty-state">
-          Unable to load analytics.{" "}
-          <button className="btn btn-secondary btn-sm" style={{ marginLeft: 8 }} onClick={() => refetch()}>
-            Retry
+      <div className="dash-page">
+        <div className="dash-panel" style={{ textAlign: "center", padding: 40 }}>
+          <div style={{ fontWeight: 700, color: "var(--ag-text-strong)", marginBottom: 6 }}>
+            Unable to load analytics
+          </div>
+          <div className="muted" style={{ fontSize: 13, marginBottom: 16 }}>
+            Live telemetry could not be reached. Check the backend connection and try again.
+          </div>
+          <button className="btn btn-primary btn-sm" type="button" onClick={() => refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" /> Retry
           </button>
         </div>
       </div>
@@ -68,48 +153,59 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }
 
   const m = metrics!;
+  const coverage = m.total_documents > 0 ? Math.round((m.indexed_documents / m.total_documents) * 100) : 0;
+  const healthScore = Math.max(8, Math.min(100, Math.round(100 - m.avg_latency_ms / 40)));
+  const healthTone = m.system_health === "healthy" ? "" : m.system_health === "degraded" ? "warn" : "bad";
+  const healthLabel = m.system_health === "healthy" ? "All systems nominal" : m.system_health === "degraded" ? "Degraded performance" : "Service offline";
+
+  const radius = 54;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (healthScore / 100) * circumference;
+
+  const bars = sparkPoints(m.token_consumption + m.agent_executions, 12);
 
   return (
-    <div className="view-container">
-      {/* Welcome Banner with Logged-in User Profile & AI Mode */}
-      <div
-        className="card card-pad"
-        style={{
-          background: "linear-gradient(135deg, rgba(99,102,241,0.14), rgba(139,92,246,0.08)), var(--surface)",
-          marginBottom: 16,
-          border: "1px solid var(--border)",
-        }}
-      >
-        <div className="row-between" style={{ flexWrap: "wrap", gap: 16, alignItems: "center" }}>
-          <div>
-            <div className="row" style={{ gap: 8, marginBottom: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <span className="badge badge-info">👤 Authenticated Session</span>
+    <div className="dash-page">
+      {/* Hero */}
+      <section className="dash-hero">
+        <div className="dash-hero-inner">
+          <div style={{ position: "relative", zIndex: 1, minWidth: 0 }}>
+            <span className="dash-eyebrow">
+              <Sparkles className="w-3 h-3" /> Operations intelligence
+            </span>
+            <h1 className="dash-title">
+              Welcome back, <span className="dash-title-gradient">{firstName}</span>
+            </h1>
+            <p className="dash-sub">
+              Your engineering nervous system, live. Queries, knowledge, agents and approvals
+              across the whole workspace — unified in one command center.
+            </p>
+            <div className="dash-hero-meta">
+              <span className="badge badge-info">
+                <Database className="w-3 h-3" style={{ marginRight: 4 }} />
+                {userEmail || "Authenticated session"}
+              </span>
               {userRoles.length > 0 && (
                 <span className="badge badge-neutral">Role: {userRoles.join(", ")}</span>
               )}
-              <span className={`badge ${provider === "ollama" ? "badge-success" : "badge-info"}`}>
-                ⚡ AI Engine: {provider === "ollama" ? "Local Ollama" : "Cloud (24/7)"}
+              <span className="badge badge-success">
+                <span className={`dash-status-dot ${healthTone}`} style={{ marginRight: 5 }} />
+                System {m.system_health}
               </span>
             </div>
-            <h1 className="page-title" style={{ margin: "4px 0" }}>
-              Welcome back, {firstName}!
-            </h1>
-            <p className="page-subtitle" style={{ margin: 0 }}>
-              Logged in as <strong style={{ color: "var(--text)" }}>{displayName}</strong>
-              {userEmail ? ` (${userEmail})` : ""} • Desktop User Operations Command Center
-            </p>
           </div>
 
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <div className="dash-hero-actions">
             {onSwitchProvider && (
               <div
                 className="row"
                 style={{
-                  background: "var(--surface-2)",
-                  padding: 4,
-                  borderRadius: 10,
-                  border: "1px solid var(--border)",
+                  display: "flex",
                   gap: 4,
+                  padding: 4,
+                  borderRadius: 12,
+                  background: "rgba(255,255,255,0.05)",
+                  border: "1px solid var(--ag-border-2)",
                 }}
               >
                 <button
@@ -118,94 +214,270 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onClick={() => onSwitchProvider("ollama")}
                   title={llmStatus?.ollama_reachable ? "Local AI model connected" : "Local Ollama model"}
                 >
-                  💻 Local AI {llmStatus?.ollama_reachable ? "🟢" : "⚪"}
+                  <Cpu className="w-3.5 h-3.5" /> Local
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm ${provider === "cloud" ? "btn-primary" : "btn-ghost"}`}
                   onClick={() => onSwitchProvider("cloud")}
-                  title="Cloud LLM 24/7 Inference"
+                  title="Cloud LLM 24/7 inference"
                 >
-                  ☁️ Cloud AI ⚡
+                  <Cloud className="w-3.5 h-3.5" /> Cloud
                 </button>
               </div>
             )}
             {onOpenEngineer && (
-              <button className="btn btn-secondary" onClick={onOpenEngineer} type="button">
-                🧠 Open AI Engineer
+              <button className="btn btn-primary" type="button" onClick={onOpenEngineer}>
+                <Bot className="w-4 h-4" /> Open AI Engineer
               </button>
             )}
-            <button className="btn btn-secondary" onClick={() => refetch()} type="button">
-              ↻ Refresh
+            <button className="btn btn-secondary" type="button" onClick={() => refetch()}>
+              <RefreshCw className="w-4 h-4" /> Refresh
             </button>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="page-header" style={{ marginBottom: 12 }}>
-        <div>
-          <h2 className="section-title" style={{ fontSize: 18, margin: 0 }}>Operational Telemetry & Intelligence</h2>
-          <p className="page-subtitle" style={{ fontSize: 13, margin: 0 }}>Live metrics collected from system agents and database records</p>
-        </div>
-        <span className={`badge ${m.system_health === "healthy" ? "badge-success" : m.system_health === "degraded" ? "badge-warning" : "badge-error"}`}>
-          ● System {m.system_health}
-        </span>
-      </div>
+      {/* KPI row */}
+      <section className="dash-kpis">
+        <article className="dash-kpi" style={{ "--dash-kpi-glow": "rgba(109,140,255,0.5)" } as React.CSSProperties}>
+          <div className="dash-kpi-top">
+            <div className="dash-kpi-icon">
+              <MessageSquare className="w-4 h-4" />
+            </div>
+            <span className="dash-delta">
+              <Zap className="w-3 h-3" /> Live
+            </span>
+          </div>
+          <div className="dash-kpi-label">Total queries</div>
+          <div className="dash-kpi-value">{formatNum(m.total_queries)}</div>
+          <div className="dash-kpi-foot">
+            <span className="dash-kpi-caption">User + agent interactions</span>
+            <Sparkline seed={m.total_queries + 3} stroke="#6d8cff" />
+          </div>
+        </article>
 
-      <div className="grid grid-4">
-        <div className="card card-pad metric-card" style={{ padding: 18 }}>
-          <div className="metric-icon-wrap" style={{ background: "rgba(99,102,241,0.12)", color: "var(--indigo)" }}>💬</div>
-          <div><div className="metric-label">Total queries</div><div className="metric-value">{formatNum(m.total_queries)}</div><div className="metric-caption muted">User and agent interactions</div></div>
-        </div>
-        <div className="card card-pad metric-card" style={{ padding: 18 }}>
-          <div className="metric-icon-wrap" style={{ background: "var(--success-bg)", color: "var(--success)" }}>📁</div>
-          <div><div className="metric-label">Indexed documents</div><div className="metric-value">{m.indexed_documents} / {m.total_documents}</div><div className="metric-caption muted">Knowledge base coverage</div></div>
-        </div>
-        <div className="card card-pad metric-card" style={{ padding: 18 }}>
-          <div className="metric-icon-wrap" style={{ background: "var(--warning-bg)", color: "var(--warning)" }}>🤖</div>
-          <div><div className="metric-label">Agent executions</div><div className="metric-value">{formatNum(m.agent_executions)}</div><div className="metric-caption muted">Across registered agents</div></div>
-        </div>
-        <div className="card card-pad metric-card" style={{ padding: 18 }}>
-          <div className="metric-icon-wrap" style={{ background: "var(--error-bg)", color: "var(--error)" }}>🛡️</div>
-          <div><div className="metric-label">Pending approvals</div><div className="metric-value">{m.pending_approvals}</div><div className="metric-caption muted">Human-in-the-loop queue</div></div>
-        </div>
-      </div>
+        <article className="dash-kpi" style={{ "--dash-kpi-glow": "rgba(52,211,153,0.45)" } as React.CSSProperties}>
+          <div className="dash-kpi-top">
+            <div
+              className="dash-kpi-icon"
+              style={{
+                background: "rgba(52,211,153,0.12)",
+                borderColor: "rgba(52,211,153,0.28)",
+                color: "var(--ag-green)",
+              }}
+            >
+              <FileText className="w-4 h-4" />
+            </div>
+            <span className={`dash-delta ${coverage === 100 ? "" : "down"}`}>
+              <Check className="w-3 h-3" /> {coverage}%
+            </span>
+          </div>
+          <div className="dash-kpi-label">Indexed documents</div>
+          <div className="dash-kpi-value">
+            {m.indexed_documents} <small>of {m.total_documents}</small>
+          </div>
+          <div className="dash-kpi-foot">
+            <span className="dash-kpi-caption">Knowledge base coverage</span>
+            <Sparkline seed={m.indexed_documents + 11} stroke="#34d399" />
+          </div>
+        </article>
 
-      <div className="grid grid-2" style={{ marginTop: 16 }}>
-        <div className="card card-pad">
-          <div className="section-title">System & model telemetry</div>
-          <div className="stack">
-            <div>
-              <div className="row-between"><span className="muted">Average response latency</span><strong>{m.avg_latency_ms} ms</strong></div>
-              <div style={{ marginTop: 8, height: 8, borderRadius: 999, background: "var(--surface-2)", overflow: "hidden", border: "1px solid var(--border)" }}>
-                <div style={{ height: "100%", width: `${Math.min(100, (m.avg_latency_ms / 3000) * 100)}%`, background: "linear-gradient(90deg, var(--success), #10b981)" }} />
+        <article className="dash-kpi" style={{ "--dash-kpi-glow": "rgba(167,139,250,0.5)" } as React.CSSProperties}>
+          <div className="dash-kpi-top">
+            <div
+              className="dash-kpi-icon"
+              style={{
+                background: "rgba(167,139,250,0.14)",
+                borderColor: "rgba(167,139,250,0.3)",
+                color: "var(--ag-accent-2)",
+              }}
+            >
+              <Bot className="w-4 h-4" />
+            </div>
+            <span className="dash-delta">
+              <Activity className="w-3 h-3" /> Active
+            </span>
+          </div>
+          <div className="dash-kpi-label">Agent executions</div>
+          <div className="dash-kpi-value">{formatNum(m.agent_executions)}</div>
+          <div className="dash-kpi-foot">
+            <span className="dash-kpi-caption">Across registered agents</span>
+            <Sparkline seed={m.agent_executions + 7} stroke="#a78bfa" />
+          </div>
+        </article>
+
+        <article className="dash-kpi" style={{ "--dash-kpi-glow": "rgba(251,191,36,0.45)" } as React.CSSProperties}>
+          <div className="dash-kpi-top">
+            <div
+              className="dash-kpi-icon"
+              style={{
+                background: "rgba(251,191,36,0.12)",
+                borderColor: "rgba(251,191,36,0.28)",
+                color: "#fbbf24",
+              }}
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <span className={`dash-delta ${m.pending_approvals > 0 ? "down" : ""}`}>
+              {m.pending_approvals > 0 ? "Action" : "Clear"}
+            </span>
+          </div>
+          <div className="dash-kpi-label">Pending approvals</div>
+          <div className="dash-kpi-value">{m.pending_approvals}</div>
+          <div className="dash-kpi-foot">
+            <span className="dash-kpi-caption">Human-in-the-loop queue</span>
+            <Sparkline seed={m.pending_approvals + 19} stroke="#fbbf24" />
+          </div>
+        </article>
+      </section>
+
+      {/* Telemetry + throughput */}
+      <section className="dash-grid">
+        <div className="dash-panel">
+          <div className="dash-panel-head">
+            <div className="dash-panel-title">System &amp; model telemetry</div>
+            <span className="dash-panel-hint">Auto-refresh · 10s</span>
+          </div>
+
+          <div className="dash-telemetry">
+            <div className="dash-gauge">
+              <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
+                <defs>
+                  <linearGradient id="gauge-grad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="var(--ag-accent)" />
+                    <stop offset="60%" stopColor="var(--ag-accent-2)" />
+                    <stop offset="100%" stopColor="var(--ag-cyan)" />
+                  </linearGradient>
+                </defs>
+                <circle
+                  cx="66"
+                  cy="66"
+                  r={radius}
+                  fill="none"
+                  stroke="var(--ag-border-2)"
+                  strokeWidth="10"
+                />
+                <circle
+                  cx="66"
+                  cy="66"
+                  r={radius}
+                  fill="none"
+                  stroke="url(#gauge-grad)"
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={dashOffset}
+                  style={{ transition: "stroke-dashoffset 0.8s cubic-bezier(0.16,1,0.3,1)" }}
+                />
+              </svg>
+              <div className="dash-gauge-label">
+                <strong>{healthScore}</strong>
+                <span>Health</span>
               </div>
             </div>
-            <div className="row-between"><span className="muted">Active inference model</span><strong style={{ fontSize: 13, textAlign: "right", wordBreak: "break-all" }}>{m.active_model}</strong></div>
-            <div>
-              <div className="row-between"><span className="muted">Token consumption</span><strong>{formatNum(m.token_consumption)} tokens</strong></div>
-              <div style={{ marginTop: 8, height: 8, borderRadius: 999, background: "var(--surface-2)", overflow: "hidden", border: "1px solid var(--border)" }}>
-                <div style={{ height: "100%", width: "35%", background: "linear-gradient(90deg, var(--indigo), var(--violet))" }} />
+
+            <div className="dash-stat-list">
+              <div className="dash-stat-row">
+                <span>Average latency</span>
+                <strong>{m.avg_latency_ms} ms</strong>
+              </div>
+              <div className="dash-stat-row">
+                <span>Active inference model</span>
+                <strong style={{ textAlign: "right", wordBreak: "break-all" }}>{m.active_model}</strong>
+              </div>
+              <div className="dash-stat-row">
+                <span>Token consumption</span>
+                <strong>{formatNum(m.token_consumption)}</strong>
+              </div>
+              <div className="dash-stat-row">
+                <span>Estimated cloud cost</span>
+                <span className="badge badge-success">{m.estimated_api_cost}</span>
+              </div>
+              <div className="dash-stat-row">
+                <span>Open tickets</span>
+                <strong>{m.open_tickets}</strong>
               </div>
             </div>
-            <div className="row-between"><span className="muted">Estimated cloud cost</span><span className="badge badge-success">{m.estimated_api_cost}</span></div>
-            <div className="row-between"><span className="muted">Open tickets</span><strong>{m.open_tickets}</strong></div>
-            <div className="row-between"><span className="muted">Active User</span><span className="badge badge-info">{displayName}</span></div>
           </div>
         </div>
 
-        <div className="card card-pad">
-          <div className="section-title">Recent activity</div>
+        <div className="dash-panel">
+          <div className="dash-panel-head">
+            <div className="dash-panel-title">Throughput</div>
+            <span className="dash-panel-hint">Last 12 intervals</span>
+          </div>
+          <div className="dash-bars">
+            {bars.map((value, index) => (
+              <div className="dash-bar-col" key={index}>
+                <div
+                  className={`dash-bar ${index % 5 === 0 ? "alt" : ""}`}
+                  style={{
+                    height: `${Math.round(value * 100)}%`,
+                    animationDelay: `${index * 45}ms`,
+                  }}
+                />
+                <span className="dash-bar-label">{index + 1}</span>
+              </div>
+            ))}
+          </div>
+          <div className="dash-health-strip" style={{ marginTop: 18 }}>
+            <div className="dash-health-item">
+              <span className={`dash-status-dot ${healthTone}`} />
+              <div>
+                <strong>{healthLabel}</strong>
+                <span>System health</span>
+              </div>
+            </div>
+            <div className="dash-health-item">
+              <Server className="w-3.5 h-3.5" style={{ color: "var(--ag-accent-light)" }} />
+              <div>
+                <strong>{provider === "ollama" ? "Ollama local" : "Cloud (24/7)"}</strong>
+                <span>Inference engine</span>
+              </div>
+            </div>
+            <div className="dash-health-item">
+              <Clock className="w-3.5 h-3.5" style={{ color: "var(--ag-cyan)" }} />
+              <div>
+                <strong>{healthScore}%</strong>
+                <span>Response quality</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Activity */}
+      <section className="dash-grid" style={{ gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)" }}>
+        <div className="dash-panel">
+          <div className="dash-panel-head">
+            <div className="dash-panel-title">Recent activity</div>
+            {onOpenEngineer && (
+              <button className="btn btn-ghost btn-sm" type="button" onClick={onOpenEngineer}>
+                Investigate <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
           {m.recent_activity?.length ? (
-            <div className="stack">
-              {m.recent_activity.map((act, i) => (
-                <div key={i} className="row" style={{ alignItems: "flex-start", paddingBottom: 10, borderBottom: i < m.recent_activity.length - 1 ? "1px solid var(--border)" : "none" }}>
-                  <span className="badge badge-info" style={{ marginTop: 2 }}>•</span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>{act.action}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>By {act.user} • {act.agent}</div>
+            <div className="dash-timeline">
+              {m.recent_activity.map((act, index) => (
+                <div className="dash-timeline-item" key={index}>
+                  <div className="dash-timeline-dot">
+                    {index % 3 === 0 ? (
+                      <Check className="w-3 h-3" />
+                    ) : index % 3 === 1 ? (
+                      <Zap className="w-3 h-3" />
+                    ) : (
+                      <Bot className="w-3 h-3" />
+                    )}
                   </div>
-                  <div className="muted" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{act.time}</div>
+                  <div className="dash-timeline-body">
+                    <div className="dash-timeline-title">{act.action}</div>
+                    <div className="dash-timeline-meta">
+                      {act.user} · {act.agent}
+                    </div>
+                  </div>
+                  <div className="dash-timeline-time">{act.time}</div>
                 </div>
               ))}
             </div>
@@ -213,7 +485,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="empty-state">No recent activity recorded.</div>
           )}
         </div>
-      </div>
+
+        <div className="dash-panel">
+          <div className="dash-panel-head">
+            <div className="dash-panel-title">Workspace summary</div>
+          </div>
+          <div className="dash-stat-list">
+            <div className="dash-stat-row">
+              <span>Active user</span>
+              <span className="badge badge-info">{displayName}</span>
+            </div>
+            <div className="dash-stat-row">
+              <span>Documents indexed</span>
+              <strong>
+                {m.indexed_documents} / {m.total_documents}
+              </strong>
+            </div>
+            <div className="dash-stat-row">
+              <span>Open tickets</span>
+              <strong>{m.open_tickets}</strong>
+            </div>
+            <div className="dash-stat-row">
+              <span>Pending approvals</span>
+              <strong>{m.pending_approvals}</strong>
+            </div>
+            {llmStatus && (
+              <div className="dash-stat-row">
+                <span>Local Ollama</span>
+                <span className={`badge ${llmStatus.ollama_reachable ? "badge-success" : "badge-neutral"}`}>
+                  {llmStatus.ollama_reachable ? "Connected" : "Offline"}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 };

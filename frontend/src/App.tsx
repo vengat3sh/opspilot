@@ -40,7 +40,6 @@ import TicketsView from "./components/TicketsView";
 import CodeStudio from "./components/CodeStudio";
 import TerminalWorkbench from "./components/TerminalWorkbench";
 import AgentWorkbench from "./components/AgentWorkbench";
-import QuickstartGuide from "./components/QuickstartGuide";
 import OpsPilotStudio from "./components/OpsPilotStudio";
 
 type NavTab =
@@ -64,35 +63,8 @@ function getInitialTheme(): "light" | "dark" {
     const saved = localStorage.getItem("opspilot_theme");
     if (saved === "light" || saved === "dark") return saved;
   } catch {}
-  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "dark";
 }
-
-const NAV: Array<{ id: NavTab; label: string; icon: string; section: string }> = [
-  { id: "studio", label: "Studio IDE", icon: "✨", section: "Main" },
-  { id: "overview", label: "Overview", icon: "🏠", section: "Main" },
-  { id: "workspace", label: "Agent Workspace", icon: "🌌", section: "Engineering" },
-  { id: "projects", label: "Projects", icon: "📦", section: "Main" },
-  { id: "connect", label: "Connect", icon: "🔗", section: "Main" },
-  { id: "engineer", label: "AI Engineer", icon: "🧠", section: "Engineering" },
-  { id: "code", label: "Code Studio", icon: "⚡", section: "Engineering" },
-  { id: "terminal", label: "Terminal", icon: "💻", section: "Engineering" },
-  { id: "git", label: "Git Ops", icon: "🌿", section: "Engineering" },
-  { id: "prs", label: "Pull Requests", icon: "🔀", section: "Engineering" },
-  { id: "cloud", label: "Cloud", icon: "☁️", section: "Delivery" },
-  { id: "infra", label: "Infrastructure", icon: "🏗️", section: "Delivery" },
-  { id: "build", label: "Build & Deploy", icon: "🚀", section: "Delivery" },
-  { id: "history", label: "Deploy History", icon: "🕘", section: "Delivery" },
-  { id: "monitoring", label: "Monitoring", icon: "📈", section: "Operations" },
-  { id: "incidents", label: "Incidents", icon: "🚨", section: "Operations" },
-  { id: "approvals", label: "Approvals", icon: "🛡️", section: "Operations" },
-  { id: "tickets", label: "Tickets", icon: "🎫", section: "Operations" },
-  { id: "knowledge", label: "Knowledge", icon: "📚", section: "Intelligence" },
-  { id: "agents", label: "Agents", icon: "🤖", section: "Intelligence" },
-  { id: "analytics", label: "Analytics", icon: "📊", section: "Intelligence" },
-  { id: "settings", label: "Settings", icon: "⚙️", section: "System" },
-];
-
-const TOP_NAV_IDS: NavTab[] = ["studio", "overview", "workspace", "engineer", "code", "terminal", "projects", "monitoring", "approvals"];
 
 function AuthGate({ onAuthenticated }: { onAuthenticated: (user: AuthUser) => void }) {
   const [view, setView] = useState<"choice" | "user-login" | "user-signup" | "admin-login">("choice");
@@ -284,11 +256,8 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [provider, setProvider] = useState<Provider>("cloud");
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [search] = useState("");
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const isPendingRef = useRef(false);
   const [isPendingUI, setIsPendingUI] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -324,13 +293,12 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setCmdkOpen(v => !v); }
-      if (e.key === "Escape") { setCmdkOpen(false); setNotifOpen(false); setProfileOpen(false); setMobileNavOpen(false); }
+      if (e.key === "Escape") { setCmdkOpen(false); }
     };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, []);
-  useEffect(() => { document.body.style.overflow = mobileNavOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [mobileNavOpen]);
 
-  function setActiveTab(next: NavTab) { setActiveTabState(prev => { if (prev !== next) setTabHistory(h => [...h, prev].slice(-12)); return next; }); setMobileNavOpen(false); setNotifOpen(false); setProfileOpen(false); }
+  function setActiveTab(next: NavTab) { setActiveTabState(prev => { if (prev !== next) setTabHistory(h => [...h, prev].slice(-12)); return next; }); }
   function setPending(v: boolean) { isPendingRef.current = v; setIsPendingUI(v); }
   function refreshConversations() { void queryClient.invalidateQueries({ queryKey: ["conversations"] }); }
   function refreshTools() { void queryClient.invalidateQueries({ queryKey: ["tool-ops"] }); }
@@ -567,11 +535,137 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   }, [approvalsQuery.data, incidentsQuery.data]);
 
   const dccTabs = new Set<NavTab>(["overview", "projects", "connect", "git", "prs", "cloud", "infra", "build", "history", "monitoring", "incidents", "settings"]);
-  const initials = (user.full_name || "U").trim().split(/\s+/).map(s => s[0]).slice(0, 2).join("").toUpperCase();
-  const sections = Array.from(new Set(NAV.map(n => n.section)));
 
-  if (activeTab === "studio") {
-    return (
+  const viewContent = (
+    <>
+      {dccTabs.has(activeTab) && (
+        <DeveloperCommandCenter
+          tab={activeTab as any}
+          searchQuery={search}
+          onConnectRepo={() => setActiveTab("connect")}
+          onOpenEngineer={() => setActiveTab("engineer")}
+          onSelectProject={(p) => { setSelectedProjectId(p.id); setActiveTab("projects"); }}
+          userName={user.full_name || "User"}
+          userEmail={user.email}
+          userRoles={user.roles}
+          provider={provider}
+          onSwitchProvider={(p) => setProvider(p)}
+        />
+      )}
+      {activeTab === "engineer" && (
+        <AIEngineerView
+          turns={turns}
+          input={input}
+          setInput={setInput}
+          isPending={isPendingUI}
+          onSend={sendMessage}
+          onQuickPrompt={text => void sendMessage(text)}
+          onCancel={handleCancel}
+          conversations={conversationsQuery.data?.items ?? []}
+          conversationsLoading={conversationsQuery.isLoading}
+          conversationsTotal={conversationsQuery.data?.total ?? 0}
+          activeConversationId={activeConversationId}
+          onNewConversation={startNewChat}
+          onOpenConversation={conv => void openConversation(conv)}
+          onRenameConversation={renameConversation}
+          onDeleteConversation={removeConversation}
+          onArchiveConversation={archiveConversation}
+          conversationSearch={conversationSearch}
+          setConversationSearch={(v) => { setConversationSearch(v); setConversationPage(1); }}
+          conversationPage={conversationPage}
+          setConversationPage={setConversationPage}
+          conversationsHasMore={conversationsQuery.data?.has_more ?? false}
+          showArchived={showArchived}
+          setShowArchived={(v) => { setShowArchived(v); setConversationPage(1); }}
+          projects={projectsQuery.data ?? []}
+          selectedProjectId={selectedProjectId}
+          onSelectProject={id => void handleSelectProject(id)}
+          toolOps={toolOps}
+          onRegenerate={handleRegenerate}
+          onEditTurn={handleEditTurn}
+          onLoadOlder={() => void loadOlderMessages()}
+          hasOlder={hasOlder}
+          loadingMessages={loadingMessages}
+          contextNotice={contextNotice}
+          editingIndex={editingIndex}
+          onCancelEdit={() => { setEditingIndex(null); setInput(""); }}
+          userName={user.full_name || "User"}
+          provider={provider}
+          onSwitchProvider={(p) => setProvider(p)}
+          selectedAgent={selectedAgent}
+          onSelectAgent={setSelectedAgent}
+        />
+      )}
+      {activeTab === "code" && (
+        <CodeStudio
+          userName={user.full_name || "User"}
+          onAskAI={(snippet, task) => {
+            setActiveTab("engineer");
+            void sendMessage(`\`\`\`\n${snippet}\n\`\`\`\n\nTask: ${task}`);
+          }}
+        />
+      )}
+      {activeTab === "workspace" && (
+        <AgentWorkbench
+          userName={user.full_name || "User"}
+          provider={provider}
+          llmStatus={status.data}
+          onSendToAgent={(prompt) => {
+            setActiveTab("engineer");
+            void sendMessage(prompt);
+          }}
+        />
+      )}
+      {activeTab === "terminal" && (
+        <TerminalWorkbench
+          userName={user.full_name || "User"}
+          provider={provider}
+          llmStatus={status.data}
+          onSendChatTask={(task) => {
+            setActiveTab("engineer");
+            void sendMessage(`Run operational command task: ${task}`);
+          }}
+        />
+      )}
+      {activeTab === "approvals" && <ApprovalsView userName={user.full_name || "User"} />}
+      {activeTab === "knowledge" && (
+        <DocumentsView
+          userName={user.full_name || "User"}
+          onOpenEngineerWithDoc={(doc) => {
+            setActiveTab("engineer");
+            void sendMessage(`Explain the document "${doc.filename}" and summarize its core operational directives.`);
+          }}
+        />
+      )}
+      {activeTab === "analytics" && (
+        <DashboardView
+          userName={user.full_name || "User"}
+          userEmail={user.email}
+          userRoles={user.roles}
+          llmStatus={status.data}
+          provider={provider}
+          onSwitchProvider={(p) => setProvider(p)}
+          onOpenEngineer={() => setActiveTab("engineer")}
+        />
+      )}
+      {activeTab === "agents" && (
+        <AgentsView
+          onSelectAgent={handleSelectAgent}
+          userName={user.full_name || "User"}
+          provider={provider}
+        />
+      )}
+      {activeTab === "tickets" && (
+        <TicketsView
+          onInvestigate={handleInvestigateTicket}
+          userName={user.full_name || "User"}
+        />
+      )}
+    </>
+  );
+
+  return (
+    <>
       <OpsPilotStudio
         user={user}
         turns={turns}
@@ -594,229 +688,19 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
         onRegenerate={handleRegenerate}
         onSignOut={() => void onSignOut()}
         onOpenTab={(tab) => setActiveTab(tab as NavTab)}
-      />
-    );
-  }
-
-  return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <button className="hamburger" type="button" aria-label="Open navigation menu" onClick={() => setMobileNavOpen(true)}>☰</button>
-          <div className="brand" role="button" tabIndex={0} onClick={() => setActiveTab("studio")} onKeyDown={(e) => e.key === "Enter" && setActiveTab("studio")}>
-            <div className="brand-mark">⚡</div>
-            <div>
-              <div className="brand-text">OpsPilot</div>
-              <div className="brand-sub">Engineering command center</div>
-            </div>
-          </div>
-          <nav className="nav-links desktop-only" aria-label="Primary">
-            {NAV.filter(n => TOP_NAV_IDS.includes(n.id)).map(item => {
-              const badge = item.id === "approvals" ? pendingApprovals : item.id === "incidents" ? openIncidents : 0;
-              return (
-                <button key={item.id} type="button" className={`nav-link ${activeTab === item.id ? "active" : ""}`} onClick={() => setActiveTab(item.id)}>
-                  <span>{item.label}</span>
-                  {badge > 0 && <span className="badge badge-warning" style={{ marginLeft: 6, padding: "2px 7px", fontSize: 11 }}>{badge}</span>}
-                </button>
-              );
-            })}
-            <button type="button" className="nav-link" onClick={() => setCmdkOpen(true)} title="Search / navigate (Ctrl+K)">More…</button>
-          </nav>
-          <div className="topbar-actions">
-            <button className="icon-btn" type="button" title="Search (Ctrl+K)" aria-label="Search" onClick={() => setCmdkOpen(true)}>⌕</button>
-            <button className="icon-btn" type="button" title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"} aria-label="Toggle theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "☀️" : "🌙"}</button>
-            <button className="icon-btn" type="button" title="Notifications" aria-label="Notifications" onClick={() => { setNotifOpen(v => !v); setProfileOpen(false); }} style={{ position: "relative" }}>
-              🔔{notifCount > 0 && <span style={{ position: "absolute", top: -2, right: -2, minWidth: 16, height: 16, borderRadius: 999, background: "var(--error)", color: "#fff", fontSize: 10, fontWeight: 700, display: "grid", placeItems: "center", padding: "0 4px" }}>{notifCount}</span>}
-            </button>
-            <button className="icon-btn" type="button" title="Account" aria-label="Account menu" onClick={() => { setProfileOpen(v => !v); setNotifOpen(false); }} style={{ width: 36, height: 36, borderRadius: 999, background: "linear-gradient(135deg,var(--indigo),var(--violet))", color: "#fff", border: "none", fontWeight: 700, fontSize: 12 }}>{initials}</button>
-          </div>
-        </div>
-      </header>
-
-      {notifOpen && (
-        <div className="dcc-notif-panel" role="dialog" aria-label="Notifications">
-          <div className="dcc-notif-head">Notifications</div>
-          {notifications.map((n, i) => <div key={i} className="dcc-notif-item"><span className={`badge ${n.tone === "error" ? "badge-error" : n.tone === "warning" ? "badge-warning" : "badge-info"}`} style={{ marginRight: 8 }}>•</span>{n.text}</div>)}
-        </div>
-      )}
-      {profileOpen && (
-        <div className="dcc-notif-panel" style={{ width: 280 }} role="dialog" aria-label="Account menu">
-          <div className="dcc-notif-head" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 999, background: "linear-gradient(135deg,var(--indigo),var(--violet))", color: "#fff", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 12 }}>{initials}</div>
-            <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user.full_name}</div><div style={{ fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user.email}</div></div>
-          </div>
-          <div className="dcc-notif-item">Roles: {user.roles.join(", ") || "None"}</div>
-          <div style={{ padding: 10, display: "grid", gap: 8 }}>
-            <button className="btn btn-secondary btn-sm" type="button" onClick={() => { setActiveTab("settings"); setProfileOpen(false); }}>Settings</button>
-            <button className="btn btn-danger btn-sm" type="button" onClick={() => { void onSignOut(); }}>Sign out</button>
-          </div>
-        </div>
-      )}
-
-      {mobileNavOpen && (
-        <>
-          <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} />
-          <aside className="mobile-nav" role="dialog" aria-label="Navigation menu">
-            <div className="mobile-nav-head">
-              <div className="brand"><div className="brand-mark">⚡</div><div className="brand-text">OpsPilot</div></div>
-              <button className="icon-btn" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}>✕</button>
-            </div>
-            <button className="mobile-nav-item" type="button" onClick={() => startNewChat()}>+ New task session</button>
-            {sections.map(section => (
-              <div key={section}>
-                <div className="mobile-nav-group">{section}</div>
-                {NAV.filter(n => n.section === section).map(item => {
-                  const badge = item.id === "approvals" ? pendingApprovals : item.id === "incidents" ? openIncidents : 0;
-                  return (
-                    <button key={item.id} type="button" className={`mobile-nav-item ${activeTab === item.id ? "active" : ""}`} onClick={() => setActiveTab(item.id)}>
-                      <span style={{ marginRight: 8 }}>{item.icon}</span>{item.label}
-                      {badge > 0 && <span className="badge badge-warning" style={{ marginLeft: 8, padding: "2px 7px" }}>{badge}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-            <div className="mobile-nav-group">Recent conversations</div>
-            {(conversationsQuery.data?.items ?? []).length === 0 ? <div className="muted" style={{ fontSize: 13, padding: "4px 8px" }}>No conversations yet</div> : (conversationsQuery.data?.items ?? []).slice(0, 6).map(s => (
-              <button key={s.id} type="button" className={`mobile-nav-item ${activeTab === "engineer" && activeConversationId === s.id ? "active" : ""}`} onClick={() => void openConversation(s)}>{s.title}</button>
-            ))}
-          </aside>
-        </>
-      )}
+        activeTab={activeTab}
+        theme={theme}
+        onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+        onOpenCommandPalette={() => setCmdkOpen(true)}
+        notifications={notifications}
+        notificationCount={notifCount}
+        approvalsCount={pendingApprovals}
+        incidentsCount={openIncidents}
+      >
+        {viewContent}
+      </OpsPilotStudio>
 
       <CommandPalette open={cmdkOpen} onClose={() => setCmdkOpen(false)} onNavigate={(t) => setActiveTab(t as NavTab)} />
-
-      <main className="app-main">
-        {dccTabs.has(activeTab) && (
-          <DeveloperCommandCenter
-            tab={activeTab as any}
-            searchQuery={search}
-            onConnectRepo={() => setActiveTab("connect")}
-            onOpenEngineer={() => setActiveTab("engineer")}
-            onSelectProject={(p) => { setSelectedProjectId(p.id); setActiveTab("projects"); }}
-            userName={user.full_name || "User"}
-            userEmail={user.email}
-            userRoles={user.roles}
-            provider={provider}
-            onSwitchProvider={(p) => setProvider(p)}
-          />
-        )}
-        {activeTab === "engineer" && (
-          <AIEngineerView
-            turns={turns}
-            input={input}
-            setInput={setInput}
-            isPending={isPendingUI}
-            onSend={sendMessage}
-            onQuickPrompt={text => void sendMessage(text)}
-            onCancel={handleCancel}
-            conversations={conversationsQuery.data?.items ?? []}
-            conversationsLoading={conversationsQuery.isLoading}
-            conversationsTotal={conversationsQuery.data?.total ?? 0}
-            activeConversationId={activeConversationId}
-            onNewConversation={startNewChat}
-            onOpenConversation={conv => void openConversation(conv)}
-            onRenameConversation={renameConversation}
-            onDeleteConversation={removeConversation}
-            onArchiveConversation={archiveConversation}
-            conversationSearch={conversationSearch}
-            setConversationSearch={(v) => { setConversationSearch(v); setConversationPage(1); }}
-            conversationPage={conversationPage}
-            setConversationPage={setConversationPage}
-            conversationsHasMore={conversationsQuery.data?.has_more ?? false}
-            showArchived={showArchived}
-            setShowArchived={(v) => { setShowArchived(v); setConversationPage(1); }}
-            projects={projectsQuery.data ?? []}
-            selectedProjectId={selectedProjectId}
-            onSelectProject={id => void handleSelectProject(id)}
-            toolOps={toolOps}
-            onRegenerate={handleRegenerate}
-            onEditTurn={handleEditTurn}
-            onLoadOlder={() => void loadOlderMessages()}
-            hasOlder={hasOlder}
-            loadingMessages={loadingMessages}
-            contextNotice={contextNotice}
-            editingIndex={editingIndex}
-            onCancelEdit={() => { setEditingIndex(null); setInput(""); }}
-            userName={user.full_name || "User"}
-            provider={provider}
-            onSwitchProvider={(p) => setProvider(p)}
-            selectedAgent={selectedAgent}
-            onSelectAgent={setSelectedAgent}
-          />
-        )}
-        {activeTab === "code" && (
-          <CodeStudio
-            userName={user.full_name || "User"}
-            onAskAI={(snippet, task) => {
-              setActiveTab("engineer");
-              void sendMessage(`\`\`\`\n${snippet}\n\`\`\`\n\nTask: ${task}`);
-            }}
-          />
-        )}
-        {activeTab === "workspace" && (
-          <AgentWorkbench
-            userName={user.full_name || "User"}
-            provider={provider}
-            llmStatus={status.data}
-            onSendToAgent={(prompt) => {
-              setActiveTab("engineer");
-              void sendMessage(prompt);
-            }}
-          />
-        )}
-        {activeTab === "terminal" && (
-          <TerminalWorkbench
-            userName={user.full_name || "User"}
-            provider={provider}
-            llmStatus={status.data}
-            onSendChatTask={(task) => {
-              setActiveTab("engineer");
-              void sendMessage(`Run operational command task: ${task}`);
-            }}
-          />
-        )}
-        {activeTab === "approvals" && <ApprovalsView userName={user.full_name || "User"} />}
-        {activeTab === "knowledge" && (
-          <DocumentsView
-            userName={user.full_name || "User"}
-            onOpenEngineerWithDoc={(doc) => {
-              setActiveTab("engineer");
-              void sendMessage(`Explain the document "${doc.filename}" and summarize its core operational directives.`);
-            }}
-          />
-        )}
-        {activeTab === "analytics" && (
-          <DashboardView
-            userName={user.full_name || "User"}
-            userEmail={user.email}
-            userRoles={user.roles}
-            llmStatus={status.data}
-            provider={provider}
-            onSwitchProvider={(p) => setProvider(p)}
-            onOpenEngineer={() => setActiveTab("engineer")}
-          />
-        )}
-        {activeTab === "agents" && (
-          <AgentsView
-            onSelectAgent={handleSelectAgent}
-            userName={user.full_name || "User"}
-            provider={provider}
-          />
-        )}
-        {activeTab === "tickets" && (
-          <TicketsView
-            onInvestigate={handleInvestigateTicket}
-            userName={user.full_name || "User"}
-          />
-        )}
-      </main>
-
-      {/* Floating Interactive Newbie Quickstart & Onboarding Guide */}
-      <QuickstartGuide
-        onNavigate={(tab) => setActiveTab(tab as NavTab)}
-        userName={user.full_name ? user.full_name.split(" ")[0] : "Developer"}
-      />
-    </div>
+    </>
   );
 }

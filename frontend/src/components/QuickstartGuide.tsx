@@ -98,7 +98,7 @@ export const QuickstartGuide: React.FC<QuickstartGuideProps> = ({
         title="Open Beginner Guide & Interactive Tour"
       >
         <HelpCircle className="w-4 h-4" />
-        <span>Newbie Guide</span>
+        <span className="quickstart-trigger-label">Newbie Guide</span>
         <span className="quickstart-badge">
           {completedSteps.length}/{steps.length}
         </span>
