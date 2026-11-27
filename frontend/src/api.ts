@@ -30,6 +30,25 @@ export interface LLMStatus {
   ollama_models: string[];
   ollama_model_ready: boolean;
   cloud_configured: boolean;
+  cloud_model?: string;
+}
+
+export interface FreeModelInfo {
+  id: string;
+  name: string;
+  description: string;
+  context_length: number | null;
+  modality: string;
+  prompt_price: string;
+  completion_price: string;
+  is_default: boolean;
+}
+
+export interface LLMModelsResponse {
+  models: FreeModelInfo[];
+  default_model: string;
+  provider: string;
+  cached: boolean;
 }
 
 export interface StreamMeta {
@@ -281,6 +300,11 @@ export async function getLLMStatus(): Promise<LLMStatus> {
   return data;
 }
 
+export async function getLLMModels(): Promise<LLMModelsResponse> {
+  const { data } = await http.get<LLMModelsResponse>("/api/llm/models", { timeout: 30_000 });
+  return data;
+}
+
 export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   const { data } = await http.get<DashboardMetrics>("/api/analytics/dashboard");
   return data;
@@ -512,6 +536,7 @@ export interface StreamCallbacks {
 export interface StreamRequest {
   messages: ChatMessage[];
   provider?: Provider;
+  model?: string | null;
   agent?: string;
   conversationId?: string | null;
   projectId?: string | null;
@@ -550,6 +575,7 @@ export function streamChat(req: StreamRequest, cb: StreamCallbacks): AbortContro
     body: JSON.stringify({
       messages: req.messages,
       provider: req.provider,
+      model: req.model ?? null,
       agent: req.agent,
       conversation_id: req.conversationId ?? null,
       project_id: req.projectId ?? null,

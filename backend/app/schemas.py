@@ -14,6 +14,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=50)
     provider: Literal["ollama", "cloud"] | None = None
+    model: str | None = Field(default=None, max_length=160)
     agent: str | None = "knowledge"
     conversation_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
@@ -128,6 +129,25 @@ class LLMStatus(BaseModel):
     ollama_models: list[str]
     ollama_model_ready: bool
     cloud_configured: bool
+    cloud_model: str = ""
+
+
+class FreeModelInfo(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    context_length: int | None = None
+    modality: str = "text->text"
+    prompt_price: str = "0"
+    completion_price: str = "0"
+    is_default: bool = False
+
+
+class LLMModelsResponse(BaseModel):
+    models: list[FreeModelInfo]
+    default_model: str
+    provider: str
+    cached: bool = False
 
 
 # ── Dashboard & Telemetry Schemas ──────────────────────────────────────────

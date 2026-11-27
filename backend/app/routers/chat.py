@@ -18,7 +18,14 @@ from ..auth.service import log_audit
 from ..config import Settings, get_settings
 from ..db.models import Message, User
 from ..db.session import SessionLocal, get_db
-from ..schemas import ChatMessage, ChatRequest, ChatResponse, LLMStatus
+from ..schemas import (
+    ChatMessage,
+    ChatRequest,
+    ChatResponse,
+    FreeModelInfo,
+    LLMModelsResponse,
+    LLMStatus,
+)
 from ..services.chat import ChatTurn, prepare_turn, usage_dict
 from ..services.conversations import assert_conversation_access, latest_user_message, update_message
 
@@ -86,30 +93,36 @@ def _persist_assistant(
         db.close()
 
 
-async def _call_chat(settings: Settings, messages, provider, agent, extra_context: str, user_id: uuid.UUID):
+async def _call_chat(settings: Settings, messages, provider, agent, extra_context: str, user_id: uuid.UUID, model: str | None = None):
     try:
-        return await llm.chat(settings, messages, provider, agent, extra_context=extra_context, user_id=user_id)
+        return await llm.chat(settings, messages, provider, agent, extra_context=extra_context, user_id=user_id, model=model)
     except TypeError:
         try:
-            return await llm.chat(settings, messages, provider, agent, extra_context=extra_context)
+            return await llm.chat(settings, messages, provider, agent, extra_context=extra_context, user_id=user_id)
         except TypeError:
             try:
-                return await llm.chat(settings, messages, provider, agent)
+                return await llm.chat(settings, messages, provider, agent, extra_context=extra_context)
             except TypeError:
-                return await llm.chat(settings, messages, provider)
+                try:
+                    return await llm.chat(settings, messages, provider, agent)
+                except TypeError:
+                    return await llm.chat(settings, messages, provider)
 
 
-def _make_stream(settings: Settings, messages, provider, agent, extra_context: str, user_id: uuid.UUID):
+def _make_stream(settings: Settings, messages, provider, agent, extra_context: str, user_id: uuid.UUID, model: str | None = None):
     try:
-        return llm.stream_chat(settings, messages, provider, agent, extra_context=extra_context, user_id=user_id)
+        return llm.stream_chat(settings, messages, provider, agent, extra_context=extra_context, user_id=user_id, model=model)
     except TypeError:
         try:
-            return llm.stream_chat(settings, messages, provider, agent, extra_context=extra_context)
+            return llm.stream_chat(settings, messages, provider, agent, extra_context=extra_context, user_id=user_id)
         except TypeError:
             try:
-                return llm.stream_chat(settings, messages, provider, agent)
+                return llm.stream_chat(settings, messages, provider, agent, extra_context=extra_context)
             except TypeError:
-                return llm.stream_chat(settings, messages, provider)
+                try:
+                    return llm.stream_chat(settings, messages, provider, agent)
+                except TypeError:
+                    return llm.stream_chat(settings, messages, provider)
 
 
 def _reused_response(turn: ChatTurn, settings: Settings) -> ChatResponse | None:
@@ -145,7 +158,7 @@ async def chat(req: ChatRequest, request: Request, settings: SettingsDep, db: DB
 
     t0 = time.perf_counter()
     try:
-        pipeline = await _call_chat(settings, turn.history, req.provider, req.agent, turn.project_context, user.id)
+        pipeline = await _call_chat(settings, turn.history, req.provider, req.agent, turn.project_context, user.id, req.model)
         if isinstance(pipeline, llm.LLMResult):
             result = pipeline
             agent = req.agent or "knowledge"
@@ -236,6 +249,7 @@ async def retry_response(
     db: DB,
     user: CurrentUser,
     provider: str | None = None,
+    model: str | None = None,
 ) -> ChatResponse:
     """Retry a failed/interrupted assistant turn without duplicating the user message."""
     old = db.get(Message, assistant_message_id)
@@ -251,13 +265,14 @@ async def retry_response(
         messages=[ChatMessage(role="user", content=user_message.content)],
         conversation_id=old.conversation_id,
         provider=provider,  # type: ignore[arg-type]
+        model=model,
         regenerate=True,
         idempotency_key=uuid.uuid4().hex,
     )
     turn = prepare_turn(db, user, req, streaming=False)
     t0 = time.perf_counter()
     try:
-        pipeline = await _call_chat(settings, turn.history, req.provider, req.agent, turn.project_context, user.id)
+        pipeline = await _call_chat(settings, turn.history, req.provider, req.agent, turn.project_context, user.id, req.model)
         result = pipeline if isinstance(pipeline, llm.LLMResult) else pipeline.result
         total_ms = int((time.perf_counter() - t0) * 1000)
         update_message(
@@ -335,7 +350,7 @@ async def chat_stream(req: ChatRequest, request: Request, settings: SettingsDep,
         last_persist = time.monotonic()
         stream_started = time.perf_counter()
         first_token_ms: int | None = None
-        stream = _make_stream(settings, turn.history, req.provider, req.agent, turn.project_context, user.id)
+        stream = _make_stream(settings, turn.history, req.provider, req.agent, turn.project_context, user.id, req.model)
         yield _sse("message_started", {
             "type": "message_started",
             "conversation_id": str(turn.conversation.id),
@@ -557,4 +572,30 @@ async def llm_status(settings: SettingsDep, _user: CurrentUser) -> LLMStatus:
         ollama_models=models,
         ollama_model_ready=settings.ollama_model in models if reachable else False,
         cloud_configured=cloud_ok,
+        cloud_model=settings.cloud_model,
+    )
+
+
+@router.get("/llm/models", response_model=LLMModelsResponse)
+async def llm_models(settings: SettingsDep, _user: CurrentUser) -> LLMModelsResponse:
+    """List the zero-cost models available to this workspace."""
+    catalog, cached = await llm.list_free_models(settings)
+    default_model = settings.cloud_model
+    return LLMModelsResponse(
+        models=[
+            FreeModelInfo(
+                id=item["id"],
+                name=item["name"],
+                description=item.get("description", ""),
+                context_length=item.get("context_length"),
+                modality=item.get("modality", "text->text"),
+                prompt_price=item.get("prompt_price", "0"),
+                completion_price=item.get("completion_price", "0"),
+                is_default=item["id"] == default_model,
+            )
+            for item in catalog
+        ],
+        default_model=default_model,
+        provider=settings.llm_provider,
+        cached=cached,
     )

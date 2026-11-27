@@ -145,40 +145,153 @@ async def _ollama_chat(settings: Settings, messages: list[ChatMessage], custom_p
     )
 
 
-# High-performance zero-cost models with verified $0.00 pricing on OpenRouter
+# High-performance zero-cost models with verified $0.00 pricing on OpenRouter.
+# Used as a fallback catalog when the live /models endpoint is unavailable.
 FREE_MODEL_FALLBACKS = [
     "nvidia/nemotron-3.5-lightning:free",
-    "cohere/north-mini-code:free",
-    "liquid/lfm-2.5-2.6b:free",
-    "xingchen-agi/xing4.0-29b-a4b:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "recursive/flint-v1.0:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "google/gemma-4-31b-it:free",
+    "inclusionai/ling-3.2-flash:free",
+    "baidu/ernie-5.5-flash-preview:free",
+    "liquid/lfm-3-1.7b:free",
+    "particle-ai/particle-1:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
 ]
+
+# Catalog cache: (expires_at_monotonic, payload)
+_FREE_MODELS_CACHE: tuple[float, list[dict[str, Any]]] | None = None
+_FREE_MODELS_TTL = 600.0
 
 
 def _format_quota_error(detail: str = "") -> str:
     return (
-        "âš ï¸ FREE TOKEN LIMIT REACHED / RATE-LIMITED\n\n"
-        "ðŸ›¡ï¸ Zero-Charge Safety Guard: The cloud provider's free tier has temporarily reached its token or request limit. "
-        "OpsPilot has automatically cut off the connection to ensure you are NEVER charged.\n\n"
-        "ðŸ•’ When it resets:\n"
-        "â€¢ Minute limits refresh in ~60 seconds.\n"
-        "â€¢ Daily quotas reset at 00:00 UTC.\n\n"
-        "ðŸ’¡ You can retry in 1 minute, or switch to 'Local (Ollama)' in the sidebar for unlimited local queries."
+        "FREE TOKEN LIMIT REACHED / RATE-LIMITED\n\n"
+        "Zero-Charge Safety Guard: the cloud provider's free tier has temporarily reached "
+        "its token or request limit. OpsPilot cut the connection so you are never charged.\n\n"
+        "When it resets:\n"
+        "- Minute limits refresh in about 60 seconds.\n"
+        "- Daily quotas reset at 00:00 UTC.\n\n"
+        "Retry in a minute, pick another free model, or switch to Local (Ollama) for unlimited local queries."
     )
 
 
-async def _cloud_chat(settings: Settings, messages: list[ChatMessage], custom_prompt: str | None = None) -> LLMResult:
+def _is_free_model_id(model_id: str) -> bool:
+    return bool(model_id) and model_id.endswith(":free")
+
+
+def _free_model_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """Normalize one OpenRouter model into our public free-model shape."""
+    model_id = str(raw.get("id") or "")
+    if not _is_free_model_id(model_id):
+        return None
+    pricing = raw.get("pricing") or {}
+    if str(pricing.get("prompt", "0")) not in {"0", "0.0", "0.00"}:
+        return None
+    if str(pricing.get("completion", "0")) not in {"0", "0.0", "0.00"}:
+        return None
+    architecture = raw.get("architecture") or {}
+    modality = str(architecture.get("modality") or "text->text")
+    output_modality = modality.split("->")[-1] if "->" in modality else "text"
+    # Chat models that emit audio/images are not usable in this text pipeline.
+    if "audio" in output_modality or "image" in output_modality:
+        return None
+    context = raw.get("context_length") or (raw.get("top_provider") or {}).get("context_length")
+    return {
+        "id": model_id,
+        "name": str(raw.get("name") or model_id),
+        "description": str(raw.get("description") or ""),
+        "context_length": int(context) if isinstance(context, (int, float)) else None,
+        "modality": modality,
+        "prompt_price": str(pricing.get("prompt", "0")),
+        "completion_price": str(pricing.get("completion", "0")),
+    }
+
+
+def _fallback_catalog() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": model_id,
+            "name": model_id.split("/")[-1].replace(":free", "").replace("-", " ").title(),
+            "description": "Free OpenRouter model",
+            "context_length": None,
+            "modality": "text->text",
+            "prompt_price": "0",
+            "completion_price": "0",
+        }
+        for model_id in FREE_MODEL_FALLBACKS
+    ]
+
+
+async def list_free_models(settings: Settings) -> tuple[list[dict[str, Any]], bool]:
+    """Return the live $0.00 OpenRouter catalog.
+
+    The second value is True when the response came from the in-process cache.
+    Falls back to a curated list when the catalog endpoint is unreachable.
+    """
+    global _FREE_MODELS_CACHE
+    now = time.monotonic()
+    if _FREE_MODELS_CACHE and _FREE_MODELS_CACHE[0] > now:
+        return _FREE_MODELS_CACHE[1], True
+
+    if "openrouter" not in settings.cloud_base_url.lower():
+        # Non-OpenRouter clouds cannot be enumerated; expose the configured model only.
+        catalog = [{
+            "id": settings.cloud_model,
+            "name": settings.cloud_model.split("/")[-1],
+            "description": "Configured cloud model",
+            "context_length": None,
+            "modality": "text->text",
+            "prompt_price": "0",
+            "completion_price": "0",
+        }]
+        return catalog, False
+
+    url = f"{settings.cloud_base_url.rstrip('/')}/models"
+    try:
+        async with httpx.AsyncClient(timeout=_client_timeout(20.0)) as client:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            raw_models = resp.json().get("data") or []
+        catalog = [entry for entry in (_free_model_entry(m) for m in raw_models if isinstance(m, dict)) if entry]
+        if not catalog:
+            catalog = _fallback_catalog()
+        # Keep the configured default first for a stable UX.
+        catalog.sort(key=lambda m: (m["id"] != settings.cloud_model, m["name"].lower()))
+        _FREE_MODELS_CACHE = (now + _FREE_MODELS_TTL, catalog)
+        return catalog, False
+    except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+        logger.warning("free_model_catalog_unavailable: %s", type(exc).__name__)
+        return _fallback_catalog(), False
+
+
+def _models_to_try(settings: Settings, requested: str | None) -> list[str]:
+    """Build an ordered attempt list: requested/config model first, then free fallbacks."""
+    primary = (requested or settings.cloud_model or "").strip()
+    if "openrouter" in settings.cloud_base_url.lower() and not _is_free_model_id(primary):
+        raise LLMError(
+            "Only $0.00 free-tier models (:free) are permitted for cloud requests in this configuration.",
+            status_code=403,
+        )
+    attempts = [primary]
+    for fallback in FREE_MODEL_FALLBACKS:
+        if fallback not in attempts:
+            attempts.append(fallback)
+    return attempts
+
+
+async def _cloud_chat(
+    settings: Settings,
+    messages: list[ChatMessage],
+    custom_prompt: str | None = None,
+    model: str | None = None,
+) -> LLMResult:
     api_key = settings.cloud_api_key.get_secret_value()
     if not api_key:
         raise LLMError("Cloud provider is not configured (CLOUD_API_KEY is empty).", status_code=503)
 
-    if "openrouter" in settings.cloud_base_url.lower() and not settings.cloud_model.endswith(":free"):
-        raise LLMError("Only free-tier models (:free) are permitted for cloud requests in this configuration.", status_code=403)
-
-    models_to_try = [settings.cloud_model]
-    if settings.cloud_model in FREE_MODEL_FALLBACKS:
-        for fb in FREE_MODEL_FALLBACKS:
-            if fb not in models_to_try:
-                models_to_try.append(fb)
+    models_to_try = _models_to_try(settings, model)
 
     last_error: LLMError | None = None
     async with httpx.AsyncClient(timeout=_client_timeout(settings.llm_timeout_seconds)) as client:
@@ -304,6 +417,7 @@ async def chat(
     agent: str | None = None,
     extra_context: str | None = None,
     user_id: uuid.UUID | None = None,
+    model: str | None = None,
 ):
     """
     Returns ChatPipelineResult for the app pipeline. Also compatible with legacy
@@ -344,7 +458,7 @@ async def chat(
         api_key = settings.cloud_api_key.get_secret_value()
         if not api_key:
             raise LLMError("Cloud AI is selected but CLOUD_API_KEY is not configured.", status_code=503)
-        result = await _cloud_chat(settings, messages, custom_prompt=custom_prompt)
+        result = await _cloud_chat(settings, messages, custom_prompt=custom_prompt, model=model)
         result.latency_ms = int((time.perf_counter() - t0) * 1000)
         _record_metrics(result)
         return ChatPipelineResult(result=result, agent=agent_display, citations=citations)
@@ -359,7 +473,7 @@ async def chat(
         msg = str(exc)
         if "Ollama is not reachable" in msg and api_key:
             logger.info("Ollama unreachable, auto-falling back to cloud")
-            result = await _cloud_chat(settings, messages, custom_prompt=custom_prompt)
+            result = await _cloud_chat(settings, messages, custom_prompt=custom_prompt, model=model)
             result.latency_ms = int((time.perf_counter() - t0) * 1000)
             _record_metrics(result)
             return ChatPipelineResult(result=result, agent=agent_display, citations=citations)
@@ -491,20 +605,14 @@ async def stream_cloud(
     custom_prompt: str | None = None,
     citations: list[str] | None = None,
     agent_name: str = "knowledge",
+    model: str | None = None,
 ) -> AsyncIterator[str]:
     """Yield text tokens from an OpenAI-compatible streaming API with zero-cost protection."""
     api_key = settings.cloud_api_key.get_secret_value()
     if not api_key:
         raise LLMError("Cloud provider is not configured (CLOUD_API_KEY is empty).", status_code=503)
 
-    if "openrouter" in settings.cloud_base_url.lower() and not settings.cloud_model.endswith(":free"):
-        raise LLMError("Only free-tier models (:free) are permitted for cloud requests in this configuration.", status_code=403)
-
-    models_to_try = [settings.cloud_model]
-    if settings.cloud_model in FREE_MODEL_FALLBACKS:
-        for fb in FREE_MODEL_FALLBACKS:
-            if fb not in models_to_try:
-                models_to_try.append(fb)
+    models_to_try = _models_to_try(settings, model)
 
     last_error: LLMError | None = None
     async with httpx.AsyncClient(timeout=_client_timeout(settings.llm_timeout_seconds)) as client:
@@ -595,6 +703,7 @@ async def stream_chat(
     agent: str | None = None,
     extra_context: str | None = None,
     user_id: uuid.UUID | None = None,
+    model: str | None = None,
 ) -> AsyncIterator[str]:
     """Route streaming to the correct provider with enterprise RAG & safety guards."""
     chosen = provider or settings.llm_provider
@@ -643,7 +752,7 @@ async def stream_chat(
         if not api_key:
             yield json.dumps({"__error__": "Cloud AI is selected but CLOUD_API_KEY is not configured. Set CLOUD_API_KEY or switch to Ollama."})
             return
-        async for token in stream_cloud(settings, messages, custom_prompt, citations, agent_display):
+        async for token in stream_cloud(settings, messages, custom_prompt, citations, agent_display, model=model):
             yield token
         return
 
@@ -655,7 +764,7 @@ async def stream_chat(
         msg = str(exc)
         if "Ollama is not reachable" in msg and api_key:
             logger.info("Ollama unreachable, auto-falling back to cloud stream")
-            async for token in stream_cloud(settings, messages, custom_prompt, citations, agent_display):
+            async for token in stream_cloud(settings, messages, custom_prompt, citations, agent_display, model=model):
                 yield token
             return
         if "Ollama is not reachable" in msg and not api_key:

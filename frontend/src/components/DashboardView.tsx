@@ -23,6 +23,38 @@ function formatNum(n: number) {
   return n.toLocaleString();
 }
 
+/** Smoothly counts a metric up whenever it changes. */
+const AnimatedNum: React.FC<{ value: number }> = ({ value }) => {
+  const [display, setDisplay] = React.useState(value);
+  const previous = React.useRef(value);
+
+  React.useEffect(() => {
+    const from = previous.current;
+    previous.current = value;
+    if (from === value) {
+      setDisplay(value);
+      return;
+    }
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setDisplay(value);
+      return;
+    }
+    let frame = 0;
+    const started = performance.now();
+    const duration = 720;
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(from + (value - from) * eased));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+
+  return <>{formatNum(display)}</>;
+};
+
 interface DashboardViewProps {
   userName?: string;
   userEmail?: string;
@@ -250,7 +282,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
           </div>
           <div className="dash-kpi-label">Total queries</div>
-          <div className="dash-kpi-value">{formatNum(m.total_queries)}</div>
+          <div className="dash-kpi-value"><AnimatedNum value={m.total_queries} /></div>
           <div className="dash-kpi-foot">
             <span className="dash-kpi-caption">User + agent interactions</span>
             <Sparkline seed={m.total_queries + 3} stroke="#6d8cff" />
@@ -275,7 +307,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="dash-kpi-label">Indexed documents</div>
           <div className="dash-kpi-value">
-            {m.indexed_documents} <small>of {m.total_documents}</small>
+            <AnimatedNum value={m.indexed_documents} /> <small>of {m.total_documents}</small>
           </div>
           <div className="dash-kpi-foot">
             <span className="dash-kpi-caption">Knowledge base coverage</span>
@@ -300,7 +332,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
           </div>
           <div className="dash-kpi-label">Agent executions</div>
-          <div className="dash-kpi-value">{formatNum(m.agent_executions)}</div>
+          <div className="dash-kpi-value"><AnimatedNum value={m.agent_executions} /></div>
           <div className="dash-kpi-foot">
             <span className="dash-kpi-caption">Across registered agents</span>
             <Sparkline seed={m.agent_executions + 7} stroke="#a78bfa" />
@@ -324,7 +356,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
           </div>
           <div className="dash-kpi-label">Pending approvals</div>
-          <div className="dash-kpi-value">{m.pending_approvals}</div>
+          <div className="dash-kpi-value"><AnimatedNum value={m.pending_approvals} /></div>
           <div className="dash-kpi-foot">
             <span className="dash-kpi-caption">Human-in-the-loop queue</span>
             <Sparkline seed={m.pending_approvals + 19} stroke="#fbbf24" />

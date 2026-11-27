@@ -19,6 +19,7 @@ import {
   FolderGit2,
   GitBranch,
   GitPullRequest,
+  Gift,
   History,
   Layers,
   LayoutDashboard,
@@ -49,7 +50,9 @@ import type {
   ProjectItem,
   StreamMeta,
   AuthUser,
+  FreeModelInfo,
 } from "../api";
+import ModelPicker from "./ModelPicker";
 import QuickstartGuide from "./QuickstartGuide";
 
 export interface Turn {
@@ -88,6 +91,11 @@ interface OpsPilotStudioProps {
   onSwitchProvider: (p: "ollama" | "cloud") => void;
   selectedAgent: string;
   onSelectAgent: (agent: string) => void;
+  models: FreeModelInfo[];
+  selectedModel: string | null;
+  defaultModel?: string;
+  modelsLoading?: boolean;
+  onSelectModel: (id: string) => void;
   onRegenerate?: () => void;
   onSignOut: () => void;
   onOpenTab: (tab: string) => void;
@@ -178,7 +186,10 @@ const NAV_SECTIONS: NavSection[] = [
     id: "system",
     label: "System",
     Icon: SettingsIcon,
-    pages: [{ id: "settings", label: "Settings", Icon: SettingsIcon }],
+    pages: [
+      { id: "models", label: "AI Models", Icon: Gift },
+      { id: "settings", label: "Settings", Icon: SettingsIcon },
+    ],
   },
 ];
 
@@ -210,6 +221,11 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
   onSwitchProvider,
   selectedAgent,
   onSelectAgent,
+  models,
+  selectedModel,
+  defaultModel,
+  modelsLoading = false,
+  onSelectModel,
   onRegenerate,
   onSignOut,
   onOpenTab,
@@ -387,23 +403,30 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
         </div>
 
         <div className="ag-titlebar-right" ref={titlebarRightRef}>
-          <div
-            className="ag-engine-badge"
-            onClick={() => onSwitchProvider(provider === "cloud" ? "ollama" : "cloud")}
-            title="Switch model provider"
-            role="button"
-            tabIndex={0}
-            onKeyDown={e => {
-              if (e.key === "Enter" || e.key === " ") {
-                onSwitchProvider(provider === "cloud" ? "ollama" : "cloud");
-              }
-            }}
-          >
-            <span className={`ag-dot ${provider === "ollama" ? "green" : "blue"}`} />
-            <span className="ag-engine-label">
-              {provider === "ollama" ? "Ollama (local)" : "Cloud model"}
-            </span>
-          </div>
+          {provider === "cloud" ? (
+            <ModelPicker
+              models={models}
+              value={selectedModel}
+              defaultModel={defaultModel}
+              loading={modelsLoading}
+              onChange={onSelectModel}
+              variant="chip"
+            />
+          ) : (
+            <div
+              className="ag-engine-badge"
+              onClick={() => onSwitchProvider("cloud")}
+              title="Switch to free cloud models"
+              role="button"
+              tabIndex={0}
+              onKeyDown={e => {
+                if (e.key === "Enter" || e.key === " ") onSwitchProvider("cloud");
+              }}
+            >
+              <span className="ag-dot green" />
+              <span className="ag-engine-label">Ollama · local</span>
+            </div>
+          )}
 
           <div className="ag-titlebar-actions">
             <button
@@ -972,30 +995,52 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                   />
 
                   <div className="ag-input-toolbar">
-                    <div className="flex items-center gap-2">
-                      <select
-                        className="ag-select-engine"
-                        value={provider}
-                        onChange={e => onSwitchProvider(e.target.value as "ollama" | "cloud")}
-                        aria-label="Model provider"
+                    <div className="ag-composer-tools">
+                    {provider === "cloud" ? (
+                      <ModelPicker
+                        models={models}
+                        value={selectedModel}
+                        defaultModel={defaultModel}
+                        loading={modelsLoading}
+                        onChange={onSelectModel}
+                        variant="field"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="mp-trigger field"
+                        onClick={() => onSwitchProvider("cloud")}
+                        title="Switch to free cloud models"
                       >
-                        <option value="cloud">Cloud model</option>
-                        <option value="ollama">Ollama Qwen3 (local)</option>
-                      </select>
+                        <span className="mp-trigger-icon"><Cpu className="w-3.5 h-3.5" /></span>
+                        <span className="mp-trigger-name">Local Qwen3</span>
+                        <span className="mp-free-pill">Local</span>
+                      </button>
+                    )}
 
-                      <select
-                        className="ag-select-agent"
-                        value={selectedAgent}
-                        onChange={e => onSelectAgent(e.target.value)}
-                        aria-label="Agent"
-                      >
-                        <option value="auto">Default Orchestrator</option>
-                        <option value="knowledge">Knowledge Agent</option>
-                        <option value="research">Research Agent</option>
-                        <option value="operations">Operations Agent</option>
-                        <option value="analytics">Analytics Agent</option>
-                      </select>
-                    </div>
+                    <button
+                      type="button"
+                      className="ag-tool-icon"
+                      onClick={() => onSwitchProvider(provider === "cloud" ? "ollama" : "cloud")}
+                      title={provider === "cloud" ? "Switch to local Ollama" : "Switch to free cloud models"}
+                      aria-label="Switch AI engine"
+                    >
+                      {provider === "cloud" ? <Cpu className="w-3.5 h-3.5" /> : <Cloud className="w-3.5 h-3.5" />}
+                    </button>
+
+                    <select
+                      className="ag-select-agent"
+                      value={selectedAgent}
+                      onChange={e => onSelectAgent(e.target.value)}
+                      aria-label="Agent"
+                    >
+                      <option value="auto">Default Orchestrator</option>
+                      <option value="knowledge">Knowledge Agent</option>
+                      <option value="research">Research Agent</option>
+                      <option value="operations">Operations Agent</option>
+                      <option value="analytics">Analytics Agent</option>
+                    </select>
+                  </div>
 
                     <div className="flex items-center gap-2">
                       {isPending ? (

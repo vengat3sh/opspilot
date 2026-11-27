@@ -5,10 +5,12 @@ import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
 import type {
   ConversationItem,
+  FreeModelInfo,
   ProjectItem,
   StreamMeta,
   ToolOperation,
 } from "../api";
+import ModelPicker from "./ModelPicker";
 
 export interface Turn {
   id?: string;
@@ -63,6 +65,12 @@ interface Props {
   onSwitchProvider?: (provider: "ollama" | "cloud") => void;
   selectedAgent?: string;
   onSelectAgent?: (agent: string) => void;
+  models?: FreeModelInfo[];
+  selectedModel?: string | null;
+  defaultModel?: string;
+  modelsLoading?: boolean;
+  onSelectModel?: (id: string) => void;
+  onRefreshModels?: () => void;
 }
 
 const QUICK_TASKS = [
@@ -233,6 +241,11 @@ export const AIEngineerView: React.FC<Props> = ({
   onSwitchProvider,
   selectedAgent = "auto",
   onSelectAgent,
+  models = [],
+  selectedModel = null,
+  defaultModel,
+  modelsLoading = false,
+  onSelectModel,
 }: Props) => {
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -278,6 +291,16 @@ export const AIEngineerView: React.FC<Props> = ({
                 >
                   ⚡ Engine: {provider === "ollama" ? "Local AI (Ollama)" : "Cloud AI"} 🔄
                 </button>
+              )}
+              {onSelectModel && provider === "cloud" && (
+                <ModelPicker
+                  models={models}
+                  value={selectedModel}
+                  defaultModel={defaultModel}
+                  loading={modelsLoading}
+                  onChange={onSelectModel}
+                  variant="chip"
+                />
               )}
               {onSelectAgent && (
                 <select

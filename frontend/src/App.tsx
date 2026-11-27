@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
-  adminLogin,
   authLogout,
   authMe,
   cancelAssistantGeneration,
@@ -11,6 +10,7 @@ import {
   errorMessage,
   getApprovals,
   getIncidents,
+  getLLMModels,
   getLLMStatus,
   getMessages,
   getProjects,
@@ -18,11 +18,10 @@ import {
   listConversations,
   streamChat,
   updateConversation,
-  userLogin,
-  userRegister,
   type AuthUser,
   type ChatMessage,
   type ConversationItem,
+  type FreeModelInfo,
   type MessageItem,
   type Provider,
   type StreamMeta,
@@ -41,11 +40,13 @@ import CodeStudio from "./components/CodeStudio";
 import TerminalWorkbench from "./components/TerminalWorkbench";
 import AgentWorkbench from "./components/AgentWorkbench";
 import OpsPilotStudio from "./components/OpsPilotStudio";
+import ModelsView from "./components/ModelsView";
+import AuthGate from "./components/AuthGate";
 
 type NavTab =
   | "studio" | "overview" | "workspace" | "projects" | "connect" | "engineer" | "code" | "terminal" | "git" | "prs"
   | "cloud" | "infra" | "build" | "history" | "monitoring" | "incidents"
-  | "approvals" | "knowledge" | "analytics" | "settings" | "agents" | "tickets";
+  | "approvals" | "knowledge" | "analytics" | "settings" | "agents" | "tickets" | "models";
 
 interface Turn {
   id?: string;
@@ -66,152 +67,13 @@ function getInitialTheme(): "light" | "dark" {
   return "dark";
 }
 
-function AuthGate({ onAuthenticated }: { onAuthenticated: (user: AuthUser) => void }) {
-  const [view, setView] = useState<"choice" | "user-login" | "user-signup" | "admin-login">("choice");
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
-  const [form, setForm] = useState({ full_name: "", email: "", password: "", confirm_password: "", remember_me: false, terms: false });
-
-  const passwordStrength = (() => {
-    const p = form.password;
-    let score = 0;
-    if (p.length >= 8) score++;
-    if (/[A-Z]/.test(p) && /[a-z]/.test(p)) score++;
-    if (/\d/.test(p)) score++;
-    if (/[^A-Za-z0-9]/.test(p)) score++;
-    const labels = ["Very weak", "Weak", "Fair", "Good", "Strong"];
-    const colors = ["#e11d48", "#f97316", "#d97706", "#2563eb", "#059669"];
-    return { score, label: labels[score], color: colors[score], pct: (score / 4) * 100 };
-  })();
-
-  async function submitUserLogin(e: React.FormEvent) {
-    e.preventDefault(); setErr(null); setLoading(true);
-    try { const res = await userLogin({ email: form.email, password: form.password, remember_me: form.remember_me }); onAuthenticated(res.user); }
-    catch (e) { setErr(errorMessage(e)); } finally { setLoading(false); }
+function getInitialModel(): string | null {
+  try {
+    const saved = localStorage.getItem("opspilot_model");
+    return saved && saved.endsWith(":free") ? saved : null;
+  } catch {
+    return null;
   }
-  async function submitAdminLogin(e: React.FormEvent) {
-    e.preventDefault(); setErr(null); setLoading(true);
-    try { const res = await adminLogin({ email: form.email, password: form.password, remember_me: form.remember_me }); onAuthenticated(res.user); }
-    catch (e) { setErr(errorMessage(e)); } finally { setLoading(false); }
-  }
-  async function submitUserSignup(e: React.FormEvent) {
-    e.preventDefault(); setErr(null);
-    if (!form.full_name.trim()) { setErr("Full name is required"); return; }
-    if (form.password.length < 8) { setErr("Password must be at least 8 characters"); return; }
-    if (form.password !== form.confirm_password) { setErr("Passwords do not match"); return; }
-    if (!form.terms) { setErr("You must accept the terms to create an account"); return; }
-    setLoading(true);
-    try {
-      const res = await userRegister({ full_name: form.full_name.trim(), email: form.email, password: form.password, confirm_password: form.confirm_password, terms_accepted: true });
-      onAuthenticated(res.user);
-    } catch (e) { setErr(errorMessage(e)); } finally { setLoading(false); }
-  }
-
-  return (
-    <div className="auth-page">
-      <div className="card auth-card">
-        <div className="card-pad">
-          <div className="auth-brand">
-            <div className="brand-mark">⚡</div>
-            <div><div className="brand-text">OpsPilot</div><div className="brand-sub">Secure engineering platform</div></div>
-          </div>
-
-          {view === "choice" && (
-            <>
-              <h1 className="auth-title">Sign in to OpsPilot</h1>
-              <p className="auth-desc">Choose your account type to access the appropriate workspace and permissions.</p>
-              <div className="stack">
-                <button className="btn btn-primary" style={{ justifyContent: "flex-start", padding: 16, textAlign: "left" }} onClick={() => { setView("user-login"); setErr(null); }}>
-                  <span style={{ fontSize: 18 }}>👤</span>
-                  <span><span style={{ display: "block", fontWeight: 700 }}>User Login</span><span style={{ display: "block", fontSize: 12, opacity: 0.9, fontWeight: 500 }}>Developer workspace, projects, AI engineer, deployments</span></span>
-                </button>
-                <button className="btn btn-secondary" style={{ justifyContent: "flex-start", padding: 16, textAlign: "left" }} onClick={() => { setView("admin-login"); setErr(null); }}>
-                  <span style={{ fontSize: 18 }}>🛡️</span>
-                  <span><span style={{ display: "block", fontWeight: 700 }}>Admin Login</span><span style={{ display: "block", fontSize: 12, color: "var(--text-muted)", fontWeight: 500 }}>Platform controls, user management, audit and operations</span></span>
-                </button>
-              </div>
-              <div style={{ marginTop: 16, fontSize: 13, color: "var(--text-muted)" }}>
-                New to OpsPilot? <button className="btn btn-ghost btn-sm" style={{ padding: "2px 6px" }} onClick={() => { setView("user-signup"); setErr(null); }}>Create an account</button>
-              </div>
-            </>
-          )}
-
-          {(view === "user-login" || view === "admin-login") && (
-            <form onSubmit={view === "user-login" ? submitUserLogin : submitAdminLogin} className="stack">
-              <div>
-                <h2 className="auth-title" style={{ fontSize: 22 }}>{view === "admin-login" ? "Admin login" : "Welcome back"}</h2>
-                <p className="auth-desc" style={{ marginBottom: 0 }}>{view === "admin-login" ? "Authorized administrators only." : "Sign in to your OpsPilot workspace."}</p>
-              </div>
-              <div className="field">
-                <label htmlFor="email">Email</label>
-                <input id="email" className="input" required type="email" autoComplete="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="you@company.com" />
-              </div>
-              <div className="field">
-                <label htmlFor="password">Password</label>
-                <div style={{ position: "relative" }}>
-                  <input id="password" className="input" required type={showPassword ? "text" : "password"} autoComplete="current-password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="Enter your password" style={{ paddingRight: 44 }} />
-                  <button type="button" className="icon-btn" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(s => !s)} style={{ position: "absolute", right: 4, top: 4, width: 32, height: 32, border: "none", background: "transparent" }}>{showPassword ? "🙈" : "👁️"}</button>
-                </div>
-              </div>
-              <div className="row-between">
-                <label style={{ fontSize: 13, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-                  <input type="checkbox" checked={form.remember_me} onChange={e => setForm(f => ({ ...f, remember_me: e.target.checked }))} /> Remember me
-                </label>
-              </div>
-              {err && <div className="error-text" role="alert">{err}</div>}
-              <button disabled={loading} type="submit" className="btn btn-primary" style={{ width: "100%" }}>{loading ? "Signing in..." : "Sign in"}</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setView("choice")}>← Back</button>
-              <p style={{ fontSize: 12, color: "var(--text-subtle)" }}>Forgot password and OAuth options appear when configured by the backend.</p>
-            </form>
-          )}
-
-          {view === "user-signup" && (
-            <form onSubmit={submitUserSignup} className="stack">
-              <div>
-                <h2 className="auth-title" style={{ fontSize: 22 }}>Create your account</h2>
-                <p className="auth-desc" style={{ marginBottom: 0 }}>Public signup creates a standard user account.</p>
-              </div>
-              <div className="field">
-                <label htmlFor="full_name">Full name</label>
-                <input id="full_name" className="input" required value={form.full_name} onChange={e => setForm(f => ({ ...f, full_name: e.target.value }))} placeholder="Jane Doe" autoComplete="name" />
-              </div>
-              <div className="field">
-                <label htmlFor="signup-email">Email</label>
-                <input id="signup-email" className="input" required type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="you@company.com" autoComplete="email" />
-              </div>
-              <div className="field">
-                <label htmlFor="signup-password">Password</label>
-                <div style={{ position: "relative" }}>
-                  <input id="signup-password" className="input" required type={showPassword ? "text" : "password"} minLength={8} value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="At least 8 characters" autoComplete="new-password" style={{ paddingRight: 44 }} />
-                  <button type="button" className="icon-btn" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(s => !s)} style={{ position: "absolute", right: 4, top: 4, width: 32, height: 32, border: "none", background: "transparent" }}>{showPassword ? "🙈" : "👁️"}</button>
-                </div>
-                {form.password && (
-                  <div style={{ marginTop: 6 }}>
-                    <div style={{ height: 6, background: "var(--surface-2)", borderRadius: 999, overflow: "hidden", border: "1px solid var(--border)" }}>
-                      <div style={{ height: "100%", width: `${passwordStrength.pct}%`, background: passwordStrength.color, transition: "width .2s ease" }} />
-                    </div>
-                    <div style={{ fontSize: 12, color: passwordStrength.color, marginTop: 4, fontWeight: 600 }}>Password strength: {passwordStrength.label}</div>
-                  </div>
-                )}
-              </div>
-              <div className="field">
-                <label htmlFor="confirm_password">Confirm password</label>
-                <input id="confirm_password" className="input" required type={showPassword ? "text" : "password"} minLength={8} value={form.confirm_password} onChange={e => setForm(f => ({ ...f, confirm_password: e.target.value }))} placeholder="Re-enter password" autoComplete="new-password" />
-              </div>
-              <label style={{ fontSize: 13, color: "var(--text-muted)", display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>
-                <input type="checkbox" checked={form.terms} onChange={e => setForm(f => ({ ...f, terms: e.target.checked }))} style={{ marginTop: 3 }} />
-                <span>I accept the terms and agree to use OpsPilot responsibly.</span>
-              </label>
-              {err && <div className="error-text" role="alert">{err}</div>}
-              <button disabled={loading} type="submit" className="btn btn-primary" style={{ width: "100%" }}>{loading ? "Creating account..." : "Create account"}</button>
-              <button type="button" className="btn btn-ghost" onClick={() => setView("choice")}>← Back</button>
-            </form>
-          )}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export default function App() {
@@ -256,6 +118,7 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [provider, setProvider] = useState<Provider>("cloud");
+  const [selectedModel, setSelectedModelState] = useState<string | null>(getInitialModel);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [search] = useState("");
   const isPendingRef = useRef(false);
@@ -273,6 +136,22 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   const [contextNotice, setContextNotice] = useState<string | null>(null);
 
   const status = useQuery({ queryKey: ["llm-status"], queryFn: getLLMStatus, refetchInterval: 15_000 });
+  const modelsQuery = useQuery({
+    queryKey: ["llm-models"],
+    queryFn: getLLMModels,
+    staleTime: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
+    retry: 1,
+  });
+  const freeModels: FreeModelInfo[] = modelsQuery.data?.models ?? [];
+  const defaultModel = modelsQuery.data?.default_model ?? status.data?.cloud_model ?? null;
+  const activeModel = selectedModel ?? defaultModel;
+
+  const selectModel = (id: string) => {
+    setSelectedModelState(id);
+    try { localStorage.setItem("opspilot_model", id); } catch {}
+  };
+  const refreshModels = () => { void modelsQuery.refetch(); };
   const approvalsQuery = useQuery({ queryKey: ["approvals"], queryFn: getApprovals, refetchInterval: 15_000 });
   const incidentsQuery = useQuery({ queryKey: ["incidents"], queryFn: () => getIncidents(), refetchInterval: 20_000 });
   const projectsQuery = useQuery({ queryKey: ["projects"], queryFn: getProjects, refetchInterval: 30_000 });
@@ -452,6 +331,7 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
     abortRef.current = streamChat({
       messages,
       provider,
+      model: activeModel,
       agent: selectedAgent,
       conversationId,
       projectId: selectedProjectId,
@@ -594,6 +474,12 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
           onSwitchProvider={(p) => setProvider(p)}
           selectedAgent={selectedAgent}
           onSelectAgent={setSelectedAgent}
+          models={freeModels}
+          selectedModel={activeModel}
+          defaultModel={defaultModel ?? undefined}
+          modelsLoading={modelsQuery.isLoading}
+          onSelectModel={selectModel}
+          onRefreshModels={refreshModels}
         />
       )}
       {activeTab === "code" && (
@@ -661,6 +547,19 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
           userName={user.full_name || "User"}
         />
       )}
+      {activeTab === "models" && (
+        <ModelsView
+          models={freeModels}
+          defaultModel={defaultModel ?? undefined}
+          selectedModel={activeModel}
+          onSelectModel={selectModel}
+          loading={modelsQuery.isLoading}
+          onRefresh={refreshModels}
+          llmStatus={status.data}
+          provider={provider}
+          onSwitchProvider={p => setProvider(p)}
+        />
+      )}
     </>
   );
 
@@ -685,6 +584,11 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
         onSwitchProvider={setProvider}
         selectedAgent={selectedAgent}
         onSelectAgent={setSelectedAgent}
+        models={freeModels}
+        selectedModel={activeModel}
+        defaultModel={defaultModel ?? undefined}
+        modelsLoading={modelsQuery.isLoading}
+        onSelectModel={selectModel}
         onRegenerate={handleRegenerate}
         onSignOut={() => void onSignOut()}
         onOpenTab={(tab) => setActiveTab(tab as NavTab)}
