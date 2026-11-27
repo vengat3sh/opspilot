@@ -559,7 +559,12 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
                 <button
                   type="button"
                   className={`ag-rail-btn ${isActive ? "active" : ""}`}
-                  onClick={() => navigate(section.pages[0].id)}
+                  onClick={() => {
+                    onOpenTab(section.pages[0].id);
+                    setNotifOpen(false);
+                    setProfileOpen(false);
+                    setSidebarOpen(true);
+                  }}
                   title={section.label}
                   aria-label={section.label}
                   aria-current={isActive ? "page" : undefined}
