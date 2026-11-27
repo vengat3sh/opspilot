@@ -240,6 +240,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
   children,
 }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarHistoryRef = useRef(false);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [convsExpanded, setConvsExpanded] = useState(true);
   const [conversationFilter, setConversationFilter] = useState("");
@@ -277,10 +278,47 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (sidebarOpen && !sidebarHistoryRef.current) {
+      window.history.pushState({ agSidebar: true }, "");
+      sidebarHistoryRef.current = true;
+    }
+  }, [sidebarOpen]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = (event: PopStateEvent) => {
+      if (sidebarHistoryRef.current || sidebarOpen) {
+        sidebarHistoryRef.current = false;
+        setSidebarOpen(false);
+        // If we just popped back from a sidebar state, don't interfere with tab routing.
+        // App.tsx ignores agSidebar states.
+        void event.state;
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [sidebarOpen]);
+
+
+
+  const closeSidebar = (fromHistory = false) => {
+    if (!fromHistory && sidebarHistoryRef.current && typeof window !== "undefined") {
+      sidebarHistoryRef.current = false;
+      window.history.back();
+      return;
+    }
+    sidebarHistoryRef.current = false;
+    setSidebarOpen(false);
+  };
+
+  const openSidebar = () => {
+    setSidebarOpen(true);
+  };
 
   const closeSidebarOnMobile = () => {
-    if (typeof window !== "undefined" && window.innerWidth <= 768) setSidebarOpen(false);
+    if (typeof window !== "undefined" && window.innerWidth <= 768) closeSidebar();
   };
 
   const navigate = (tab: string) => {
@@ -349,7 +387,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
           <button
             type="button"
             className={`ag-btn-icon ag-menu-toggle ${sidebarOpen ? "is-open" : ""}`}
-            onClick={() => setSidebarOpen(open => !open)}
+            onClick={() => (sidebarOpen ? closeSidebar() : openSidebar())}
             title={sidebarOpen ? "Close sidebar" : "Open sidebar"}
             aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
             aria-expanded={sidebarOpen}
@@ -578,7 +616,7 @@ export const OpsPilotStudio: React.FC<OpsPilotStudioProps> = ({
 
         <div
           className={`ag-sidebar-backdrop ${sidebarOpen ? "open" : ""}`}
-          onClick={() => setSidebarOpen(false)}
+          onClick={() => closeSidebar()}
           aria-hidden="true"
         />
 

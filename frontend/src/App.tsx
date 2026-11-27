@@ -219,6 +219,7 @@ function AuthenticatedApp({ user, theme, setTheme, onSignOut }: { user: AuthUser
   useEffect(() => {
     if (typeof window === "undefined") return;
     const syncFromHash = () => {
+      if (window.history.state?.agSidebar) return;
       const next = tabFromHash();
       setActiveTabState(prev => (prev === next ? prev : next));
     };
